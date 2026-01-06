@@ -1,6 +1,8 @@
 //! Filename validation and sanitization.
 
-use crate::constants::{DEFAULT_MAX_LEN, REPLACEMENT_CHAR, REPLACEMENT_UNDERSCORE};
+use crate::constants::{
+    DEFAULT_MAX_LEN, MAX_EXTENSION_LEN, REPLACEMENT_CHAR, REPLACEMENT_UNDERSCORE,
+};
 use crate::error::{SafeNameError, SafeNameResult};
 use crate::lookup::{BLOCKED_ALWAYS, BLOCKED_FINAL, BLOCKED_INITIAL};
 
@@ -269,11 +271,11 @@ pub fn sanitize_with_options(filename: impl AsRef<[u8]>, options: &SanitizeOptio
     let len = filename.len();
     let last_idx = len - 1;
 
-    for (i, &byte) in filename.iter().enumerate() {
-        let b = byte as usize;
-        let is_blocked = BLOCKED_ALWAYS[b]
-            || (i == 0 && BLOCKED_INITIAL[b])
-            || (i == last_idx && BLOCKED_FINAL[b]);
+    for (idx, &byte) in filename.iter().enumerate() {
+        let byte_index = byte as usize;
+        let is_blocked = BLOCKED_ALWAYS[byte_index]
+            || (idx == 0 && BLOCKED_INITIAL[byte_index])
+            || (idx == last_idx && BLOCKED_FINAL[byte_index]);
 
         if is_blocked {
             result.extend_from_slice(options.replacement);
@@ -317,9 +319,8 @@ fn truncate_preserving_extension(name: &[u8], max_len: usize, preserve_ext: bool
     // Find last '.' for extension
     if let Some(dot_pos) = name.iter().rposition(|&b| b == b'.') {
         let ext_len = name.len() - dot_pos;
-        // Only preserve if extension is reasonable (<=10 bytes including dot)
-        // and there's actually a basename
-        if ext_len <= 10 && dot_pos > 0 {
+        // Only preserve if extension is reasonable and there's actually a basename
+        if ext_len <= MAX_EXTENSION_LEN && dot_pos > 0 {
             let base_max = max_len.saturating_sub(ext_len);
             if base_max > 0 {
                 let base_len = find_utf8_boundary(name, base_max);

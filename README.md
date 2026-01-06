@@ -20,19 +20,19 @@ This library validates and sanitizes filenames to prevent these attacks.
 ## Usage
 
 ```rust
-use safename::{validate, is_safe, sanitize};
+use safename::{validate_file, is_file_safe, sanitize_file};
 
 // Check if a filename is safe
-assert!(is_safe("normal_file.txt"));
-assert!(!is_safe("-rf"));           // Leading dash
-assert!(!is_safe("file\x00name"));  // Control character
+assert!(is_file_safe("normal_file.txt"));
+assert!(!is_file_safe("-rf"));           // Leading dash
+assert!(!is_file_safe("file\x00name"));  // Control character
 
 // Get detailed error information
-let result = validate("-rf");
+let result = validate_file("-rf");
 assert!(result.is_err());
 
 // Sanitize unsafe filenames
-let safe = sanitize("-rf");  // Returns "_rf"
+let safe = sanitize_file("-rf");  // Returns "_rf"
 ```
 
 ### Path validation
@@ -47,14 +47,14 @@ assert!(!is_path_safe("/home/-rf"));  // Component starts with dash
 ### Custom options
 
 ```rust
-use safename::{validate_with_options, ValidateOptions};
+use safename::{validate_file_with_options, ValidationOptions};
 
-let opts = ValidateOptions {
+let opts = ValidationOptions {
     max_len: 64,
     allow_trailing_nul: true,  // For fixed-stride null-padded strings
 };
 
-assert!(validate_with_options(b"file\x00\x00\x00", &opts).is_ok());
+assert!(validate_file_with_options(b"file\x00\x00\x00", &opts).is_ok());
 ```
 
 ## Default Rules
@@ -64,6 +64,7 @@ Always blocked:
 | Bytes       | Description                                          |
 | ----------- | ---------------------------------------------------- |
 | `0x00-0x1F` | Control characters (NUL, tab, newline, escape, etc.) |
+| `/`         | Path separator (cannot appear in filename)           |
 | `0x7F`      | DEL control character                                |
 | `0xFF`      | Invalid UTF-8 leading byte                           |
 

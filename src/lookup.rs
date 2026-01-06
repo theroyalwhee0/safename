@@ -38,6 +38,8 @@ pub const BLOCKED_ALWAYS: [bool; 256] = {
     bytes[0x1E] = true; // RS
     bytes[0x1F] = true; // US
     bytes[0x7F] = true; // DEL
+    // 0x2F: Forward slash - path separator, cannot appear in filename
+    bytes[b'/' as usize] = true;
     // 0xFF: Invalid UTF-8 leading byte
     bytes[0xFF] = true;
     #[cfg(feature = "block-colon")]

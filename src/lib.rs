@@ -28,14 +28,14 @@
 //! # Example
 //!
 //! ```
-//! use safename::{is_safe, validate};
+//! use safename::{is_file_safe, validate_file};
 //!
-//! assert!(is_safe("normal_file.txt"));
-//! assert!(!is_safe("-rf"));  // Leading dash
-//! assert!(!is_safe("file\x00name"));  // Contains NUL
+//! assert!(is_file_safe("normal_file.txt"));
+//! assert!(!is_file_safe("-rf"));  // Leading dash
+//! assert!(!is_file_safe("file\x00name"));  // Contains NUL
 //!
 //! // Get detailed error information
-//! let result = validate(b"~/.bashrc");
+//! let result = validate_file(b"~/.bashrc");
 //! assert!(result.is_err());
 //! ```
 
@@ -53,8 +53,8 @@ pub use error::{PathError, PathResult, SafeNameError, SafeNameResult};
 
 // Re-export name validation and sanitization
 pub use name::{
-    SanitizeOptions, ValidateOptions, is_safe, sanitize, sanitize_with_options, validate,
-    validate_with_options,
+    SanitizationOptions, ValidationOptions, is_file_safe, sanitize_file,
+    sanitize_file_with_options, validate_file, validate_file_with_options,
 };
 
 // Re-export path validation and sanitization

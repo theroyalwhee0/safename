@@ -8,7 +8,7 @@ use crate::lookup::{BLOCKED_ALWAYS, BLOCKED_FINAL, BLOCKED_INITIAL};
 
 /// Configuration for filename validation.
 #[derive(Debug, Clone)]
-pub struct ValidateOptions {
+pub struct ValidationOptions {
     /// Maximum filename length (default: 255)
     pub max_len: usize,
     /// Allow trailing NUL bytes (default: false)
@@ -20,8 +20,8 @@ pub struct ValidateOptions {
     pub allow_trailing_nul: bool,
 }
 
-/// Implement `Default` for `ValidateOptions`.
-impl Default for ValidateOptions {
+/// Implement `Default` for `ValidationOptions`.
+impl Default for ValidationOptions {
     fn default() -> Self {
         Self {
             max_len: DEFAULT_MAX_LEN,
@@ -47,15 +47,15 @@ impl Default for ValidateOptions {
 /// # Example
 ///
 /// ```
-/// use safename::{validate, SafeNameError};
+/// use safename::{validate_file, SafeNameError};
 ///
-/// assert!(validate(b"safe_file.txt").is_ok());
-/// assert!(validate("safe_file.txt").is_ok());
-/// assert_eq!(validate(b""), Err(SafeNameError::InvalidLength { len: 0, max: 255 }));
-/// assert_eq!(validate(b"-rf"), Err(SafeNameError::InvalidByte { index: 0, byte: b'-' }));
+/// assert!(validate_file(b"safe_file.txt").is_ok());
+/// assert!(validate_file("safe_file.txt").is_ok());
+/// assert_eq!(validate_file(b""), Err(SafeNameError::InvalidLength { len: 0, max: 255 }));
+/// assert_eq!(validate_file(b"-rf"), Err(SafeNameError::InvalidByte { index: 0, byte: b'-' }));
 /// ```
-pub fn validate(filename: impl AsRef<[u8]>) -> SafeNameResult<()> {
-    validate_with_options(filename, &ValidateOptions::default())
+pub fn validate_file(filename: impl AsRef<[u8]>) -> SafeNameResult<()> {
+    validate_file_with_options(filename, &ValidationOptions::default())
 }
 
 /// Validates a filename component with custom options.
@@ -65,9 +65,9 @@ pub fn validate(filename: impl AsRef<[u8]>) -> SafeNameResult<()> {
 /// Returns [`SafeNameError`] if the filename violates any validation rule:
 /// - [`InvalidLength`](SafeNameError::InvalidLength) if empty or exceeds max length
 /// - [`InvalidByte`](SafeNameError::InvalidByte) if contains a blocked byte
-pub fn validate_with_options(
+pub fn validate_file_with_options(
     filename: impl AsRef<[u8]>,
-    options: &ValidateOptions,
+    options: &ValidationOptions,
 ) -> SafeNameResult<()> {
     let original_filename = filename.as_ref();
 
@@ -162,20 +162,20 @@ pub fn validate_with_options(
 /// # Example
 ///
 /// ```
-/// use safename::is_safe;
+/// use safename::is_file_safe;
 ///
-/// assert!(is_safe("normal_file.txt"));
-/// assert!(is_safe(b"normal_file.txt"));
-/// assert!(!is_safe("-dangerous"));
-/// assert!(!is_safe(""));
+/// assert!(is_file_safe("normal_file.txt"));
+/// assert!(is_file_safe(b"normal_file.txt"));
+/// assert!(!is_file_safe("-dangerous"));
+/// assert!(!is_file_safe(""));
 /// ```
-pub fn is_safe(filename: impl AsRef<[u8]>) -> bool {
-    validate(filename).is_ok()
+pub fn is_file_safe(filename: impl AsRef<[u8]>) -> bool {
+    validate_file(filename).is_ok()
 }
 
 /// Configuration for filename sanitization.
 #[derive(Debug, Clone)]
-pub struct SanitizeOptions<'a> {
+pub struct SanitizationOptions<'a> {
     /// Replacement bytes for invalid characters (default: `_`)
     pub replacement: &'a [u8],
     /// Maximum filename length (default: 255)
@@ -184,7 +184,7 @@ pub struct SanitizeOptions<'a> {
     pub preserve_extension: bool,
 }
 
-impl Default for SanitizeOptions<'_> {
+impl Default for SanitizationOptions<'_> {
     fn default() -> Self {
         Self {
             replacement: REPLACEMENT_UNDERSCORE,
@@ -194,7 +194,7 @@ impl Default for SanitizeOptions<'_> {
     }
 }
 
-impl SanitizeOptions<'_> {
+impl SanitizationOptions<'_> {
     /// Create options using Unicode replacement character (U+FFFD).
     pub fn with_replacement_char() -> Self {
         Self {
@@ -215,20 +215,20 @@ impl SanitizeOptions<'_> {
 /// # Example
 ///
 /// ```
-/// use safename::sanitize;
+/// use safename::sanitize_file;
 ///
 /// // Leading dash replaced
-/// assert_eq!(sanitize(b"-rf"), b"_rf");
-/// assert_eq!(sanitize("-rf"), b"_rf");
+/// assert_eq!(sanitize_file(b"-rf"), b"_rf");
+/// assert_eq!(sanitize_file("-rf"), b"_rf");
 ///
 /// // Control characters replaced
-/// assert_eq!(sanitize(b"file\x00name"), b"file_name");
+/// assert_eq!(sanitize_file(b"file\x00name"), b"file_name");
 ///
 /// // Valid filenames unchanged
-/// assert_eq!(sanitize(b"normal.txt"), b"normal.txt");
+/// assert_eq!(sanitize_file(b"normal.txt"), b"normal.txt");
 /// ```
-pub fn sanitize(filename: impl AsRef<[u8]>) -> Vec<u8> {
-    sanitize_with_options(filename, &SanitizeOptions::default())
+pub fn sanitize_file(filename: impl AsRef<[u8]>) -> Vec<u8> {
+    sanitize_file_with_options(filename, &SanitizationOptions::default())
 }
 
 /// Sanitizes a filename with custom options.
@@ -236,25 +236,28 @@ pub fn sanitize(filename: impl AsRef<[u8]>) -> Vec<u8> {
 /// # Example
 ///
 /// ```
-/// use safename::{sanitize_with_options, SanitizeOptions, REPLACEMENT_CHAR};
+/// use safename::{sanitize_file_with_options, SanitizationOptions, REPLACEMENT_CHAR};
 ///
-/// let opts = SanitizeOptions {
+/// let opts = SanitizationOptions {
 ///     replacement: REPLACEMENT_CHAR,
 ///     ..Default::default()
 /// };
 ///
 /// // Leading dash replaced with U+FFFD
-/// assert_eq!(sanitize_with_options(b"-rf", &opts), b"\xEF\xBF\xBDrf");
-/// assert_eq!(sanitize_with_options("-rf", &opts), b"\xEF\xBF\xBDrf");
+/// assert_eq!(sanitize_file_with_options(b"-rf", &opts), b"\xEF\xBF\xBDrf");
+/// assert_eq!(sanitize_file_with_options("-rf", &opts), b"\xEF\xBF\xBDrf");
 ///
 /// // Or use any custom replacement
-/// let opts = SanitizeOptions {
+/// let opts = SanitizationOptions {
 ///     replacement: b"X",
 ///     ..Default::default()
 /// };
-/// assert_eq!(sanitize_with_options(b"-rf", &opts), b"Xrf");
+/// assert_eq!(sanitize_file_with_options(b"-rf", &opts), b"Xrf");
 /// ```
-pub fn sanitize_with_options(filename: impl AsRef<[u8]>, options: &SanitizeOptions<'_>) -> Vec<u8> {
+pub fn sanitize_file_with_options(
+    filename: impl AsRef<[u8]>,
+    options: &SanitizationOptions<'_>,
+) -> Vec<u8> {
     let filename = filename.as_ref();
 
     // Handle empty input
@@ -372,6 +375,17 @@ fn find_utf8_boundary(bytes: &[u8], max_pos: usize) -> usize {
 }
 
 /// Replaces invalid UTF-8 sequences with the given replacement bytes.
+///
+/// # Replacement Strategy
+///
+/// This function advances one byte at a time when encountering invalid sequences.
+/// This is the safest approach as it avoids skipping potentially valid bytes that
+/// follow an invalid byte. However, it means a sequence like `\xF0\x80\x80\x80`
+/// (invalid 4-byte sequence) produces 4 replacement characters instead of 1.
+///
+/// This differs from `String::from_utf8_lossy` which replaces entire invalid
+/// sequences with a single U+FFFD. Our approach is arguably more correct for
+/// byte-level sanitization where each invalid byte should be explicitly handled.
 #[cfg(feature = "require-utf8")]
 fn replace_invalid_utf8(bytes: &[u8], replacement: &[u8]) -> Vec<u8> {
     let mut result = Vec::with_capacity(bytes.len());
@@ -380,33 +394,44 @@ fn replace_invalid_utf8(bytes: &[u8], replacement: &[u8]) -> Vec<u8> {
     while i < bytes.len() {
         let byte = bytes[i];
 
-        // Determine expected sequence length from first byte
+        // Determine expected sequence length from first byte.
+        // Valid UTF-8 start bytes and their sequence lengths:
+        //   0x00-0x7F: 1-byte (ASCII)
+        //   0xC2-0xDF: 2-byte (0xC0-0xC1 are overlong encodings, invalid)
+        //   0xE0-0xEF: 3-byte
+        //   0xF0-0xF4: 4-byte (0xF5-0xFF exceed Unicode range, invalid)
+        // Invalid start bytes fall through to the default arm:
+        //   0x80-0xBF: continuation bytes, invalid as start
+        //   0xC0-0xC1: overlong encodings of ASCII
+        //   0xF5-0xFF: would encode values > U+10FFFF
         let seq_len = match byte {
             0x00..=0x7F => 1,
             0xC2..=0xDF => 2,
             0xE0..=0xEF => 3,
             0xF0..=0xF4 => 4,
             _ => {
-                // Invalid start byte (0x80-0xBF, 0xC0-0xC1, 0xF5-0xFF)
                 result.extend_from_slice(replacement);
                 i += 1;
                 continue;
             }
         };
 
-        // Check if we have enough bytes
+        // Check if we have enough bytes for the expected sequence
         if i + seq_len > bytes.len() {
+            // Truncated sequence at end of input
             result.extend_from_slice(replacement);
             i += 1;
             continue;
         }
 
-        // Validate the sequence
+        // Validate the complete sequence (checks continuation bytes and overlong forms)
         let seq = &bytes[i..i + seq_len];
         if std::str::from_utf8(seq).is_ok() {
             result.extend_from_slice(seq);
             i += seq_len;
         } else {
+            // Invalid sequence (bad continuation bytes, overlong, or surrogate)
+            // Advance only one byte to avoid skipping potentially valid bytes
             result.extend_from_slice(replacement);
             i += 1;
         }
@@ -421,68 +446,68 @@ mod tests {
 
     #[test]
     fn test_valid_filenames() {
-        assert!(is_safe("file.txt"));
-        assert!(is_safe("my_document.pdf"));
-        assert!(is_safe("image-001.png"));
-        assert!(is_safe("CamelCase"));
-        assert!(is_safe("file.with.dots"));
-        assert!(is_safe("unicode_αβγ.txt"));
-        assert!(is_safe(".hidden"));
-        assert!(is_safe("..dotdot"));
+        assert!(is_file_safe("file.txt"));
+        assert!(is_file_safe("my_document.pdf"));
+        assert!(is_file_safe("image-001.png"));
+        assert!(is_file_safe("CamelCase"));
+        assert!(is_file_safe("file.with.dots"));
+        assert!(is_file_safe("unicode_αβγ.txt"));
+        assert!(is_file_safe(".hidden"));
+        assert!(is_file_safe("..dotdot"));
     }
 
     #[test]
     fn test_special_dotfiles() {
-        assert!(is_safe("."));
-        assert!(is_safe(".."));
+        assert!(is_file_safe("."));
+        assert!(is_file_safe(".."));
     }
 
     #[test]
     fn test_empty_filename() {
         assert_eq!(
-            validate(b""),
+            validate_file(b""),
             Err(SafeNameError::InvalidLength { len: 0, max: 255 })
         );
-        assert!(!is_safe(""));
+        assert!(!is_file_safe(""));
     }
 
     #[test]
     fn test_too_long() {
         let long_name = [b'a'; 256];
         assert_eq!(
-            validate(long_name),
+            validate_file(long_name),
             Err(SafeNameError::InvalidLength { len: 256, max: 255 })
         );
 
         let max_name = [b'a'; 255];
-        assert!(validate(max_name).is_ok());
+        assert!(validate_file(max_name).is_ok());
     }
 
     #[test]
     fn test_control_characters() {
         assert_eq!(
-            validate(b"file\x00name"),
+            validate_file(b"file\x00name"),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: 0x00
             })
         );
         assert_eq!(
-            validate(b"file\nname"),
+            validate_file(b"file\nname"),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: 0x0A
             })
         );
         assert_eq!(
-            validate(b"file\tname"),
+            validate_file(b"file\tname"),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: 0x09
             })
         );
         assert_eq!(
-            validate(b"file\x7Fname"),
+            validate_file(b"file\x7Fname"),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: 0x7F
@@ -491,40 +516,59 @@ mod tests {
     }
 
     #[test]
+    fn test_forward_slash_blocked() {
+        // Forward slash is the path separator and cannot appear in filenames
+        assert_eq!(
+            validate_file(b"foo/bar"),
+            Err(SafeNameError::InvalidByte {
+                index: 3,
+                byte: b'/'
+            })
+        );
+        assert_eq!(
+            validate_file(b"/leading"),
+            Err(SafeNameError::InvalidByte {
+                index: 0,
+                byte: b'/'
+            })
+        );
+    }
+
+    #[test]
     fn test_leading_dash() {
         assert_eq!(
-            validate(b"-rf"),
+            validate_file(b"-rf"),
             Err(SafeNameError::InvalidByte {
                 index: 0,
                 byte: b'-'
             })
         );
         assert_eq!(
-            validate(b"--help"),
+            validate_file(b"--help"),
             Err(SafeNameError::InvalidByte {
                 index: 0,
                 byte: b'-'
             })
         );
-        assert!(is_safe("file-name"));
+        assert!(is_file_safe("file-name"));
     }
 
     #[test]
     fn test_leading_tilde() {
         assert_eq!(
-            validate(b"~user"),
+            validate_file(b"~user"),
             Err(SafeNameError::InvalidByte {
                 index: 0,
                 byte: b'~'
             })
         );
-        assert!(is_safe("file~backup"));
+        assert!(is_file_safe("file~backup"));
     }
 
     #[test]
     fn test_leading_space() {
         assert_eq!(
-            validate(b" file"),
+            validate_file(b" file"),
             Err(SafeNameError::InvalidByte {
                 index: 0,
                 byte: b' '
@@ -535,26 +579,26 @@ mod tests {
     #[test]
     fn test_trailing_space() {
         assert_eq!(
-            validate(b"file "),
+            validate_file(b"file "),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: b' '
             })
         );
-        assert!(is_safe("file name"));
+        assert!(is_file_safe("file name"));
     }
 
     #[test]
     fn test_single_char() {
-        assert!(validate(b" ").is_err());
-        assert!(validate(b"-").is_err());
-        assert!(validate(b"a").is_ok());
+        assert!(validate_file(b" ").is_err());
+        assert!(validate_file(b"-").is_err());
+        assert!(validate_file(b"a").is_ok());
     }
 
     #[test]
     fn test_0xff() {
         assert_eq!(
-            validate(b"file\xFFname"),
+            validate_file(b"file\xFFname"),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: 0xFF
@@ -566,7 +610,7 @@ mod tests {
     #[cfg(feature = "block-colon")]
     fn test_colon_blocked() {
         assert_eq!(
-            validate(b"file:name"),
+            validate_file(b"file:name"),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: b':'
@@ -577,14 +621,14 @@ mod tests {
     #[test]
     #[cfg(not(feature = "block-colon"))]
     fn test_colon_allowed() {
-        assert!(is_safe("file:name"));
+        assert!(is_file_safe("file:name"));
     }
 
     #[test]
     #[cfg(feature = "block-backslash")]
     fn test_backslash_blocked() {
         assert_eq!(
-            validate(b"file\\name"),
+            validate_file(b"file\\name"),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: b'\\'
@@ -595,114 +639,126 @@ mod tests {
     #[test]
     #[cfg(not(feature = "block-backslash"))]
     fn test_backslash_allowed() {
-        assert!(is_safe("file\\name"));
+        assert!(is_file_safe("file\\name"));
     }
 
     #[test]
     #[cfg(feature = "require-utf8")]
     fn test_invalid_utf8() {
         assert_eq!(
-            validate(b"file\x80name"),
+            validate_file(b"file\x80name"),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: 0x80
             })
         );
-        assert!(is_safe("valid_utf8_αβγ"));
+        assert!(is_file_safe("valid_utf8_αβγ"));
     }
 
     #[test]
     #[cfg(feature = "require-utf8")]
     fn test_sanitize_invalid_utf8_uses_custom_replacement() {
         // Default replacement is underscore
-        let result = sanitize(b"file\x80name");
+        let result = sanitize_file(b"file\x80name");
         assert_eq!(result, b"file_name");
 
         // Custom replacement
-        let opts = SanitizeOptions {
+        let opts = SanitizationOptions {
             replacement: b"X",
             ..Default::default()
         };
-        let result = sanitize_with_options(b"file\x80name", &opts);
+        let result = sanitize_file_with_options(b"file\x80name", &opts);
         assert_eq!(result, b"fileXname");
     }
 
     #[test]
     fn test_sanitize_empty() {
-        assert_eq!(sanitize(b""), b"_");
+        assert_eq!(sanitize_file(b""), b"_");
     }
 
     #[test]
     fn test_sanitize_valid_unchanged() {
-        assert_eq!(sanitize(b"normal.txt"), b"normal.txt");
-        assert_eq!(sanitize(b"file-name"), b"file-name");
-        assert_eq!(sanitize(b".hidden"), b".hidden");
+        assert_eq!(sanitize_file(b"normal.txt"), b"normal.txt");
+        assert_eq!(sanitize_file(b"file-name"), b"file-name");
+        assert_eq!(sanitize_file(b".hidden"), b".hidden");
+    }
+
+    #[test]
+    fn test_sanitize_replaces_slash() {
+        // sanitize_file() is for single filename components, not paths.
+        // Forward slash is blocked (it's the path separator).
+        // Use sanitize_path() for full paths.
+        assert_eq!(sanitize_file(b"/hello/a.txt"), b"_hello_a.txt");
+        assert_eq!(sanitize_file(b"foo/bar"), b"foo_bar");
     }
 
     #[test]
     fn test_sanitize_dot_dotdot() {
-        assert_eq!(sanitize(b"."), b".");
-        assert_eq!(sanitize(b".."), b"..");
+        assert_eq!(sanitize_file(b"."), b".");
+        assert_eq!(sanitize_file(b".."), b"..");
     }
 
     #[test]
     fn test_sanitize_leading_dash() {
-        assert_eq!(sanitize(b"-rf"), b"_rf");
-        assert!(validate(sanitize(b"-rf")).is_ok());
+        assert_eq!(sanitize_file(b"-rf"), b"_rf");
+        assert!(validate_file(sanitize_file(b"-rf")).is_ok());
     }
 
     #[test]
     fn test_sanitize_leading_tilde() {
-        assert_eq!(sanitize(b"~user"), b"_user");
-        assert!(validate(sanitize(b"~user")).is_ok());
+        assert_eq!(sanitize_file(b"~user"), b"_user");
+        assert!(validate_file(sanitize_file(b"~user")).is_ok());
     }
 
     #[test]
     fn test_sanitize_leading_space() {
-        assert_eq!(sanitize(b" file"), b"_file");
-        assert!(validate(sanitize(b" file")).is_ok());
+        assert_eq!(sanitize_file(b" file"), b"_file");
+        assert!(validate_file(sanitize_file(b" file")).is_ok());
     }
 
     #[test]
     fn test_sanitize_trailing_space() {
-        assert_eq!(sanitize(b"file "), b"file_");
-        assert!(validate(sanitize(b"file ")).is_ok());
+        assert_eq!(sanitize_file(b"file "), b"file_");
+        assert!(validate_file(sanitize_file(b"file ")).is_ok());
     }
 
     #[test]
     fn test_sanitize_control_char() {
-        assert_eq!(sanitize(b"file\x00name"), b"file_name");
-        assert!(validate(sanitize(b"file\x00name")).is_ok());
+        assert_eq!(sanitize_file(b"file\x00name"), b"file_name");
+        assert!(validate_file(sanitize_file(b"file\x00name")).is_ok());
     }
 
     #[test]
     fn test_sanitize_with_replacement_char() {
-        let opts = SanitizeOptions::with_replacement_char();
-        assert_eq!(sanitize_with_options(b"-rf", &opts), b"\xEF\xBF\xBDrf");
-        assert_eq!(sanitize_with_options(b"file ", &opts), b"file\xEF\xBF\xBD");
+        let opts = SanitizationOptions::with_replacement_char();
+        assert_eq!(sanitize_file_with_options(b"-rf", &opts), b"\xEF\xBF\xBDrf");
+        assert_eq!(
+            sanitize_file_with_options(b"file ", &opts),
+            b"file\xEF\xBF\xBD"
+        );
     }
 
     #[test]
     fn test_sanitize_truncation() {
         let long_name = [b'a'; 300];
-        let result = sanitize(long_name);
+        let result = sanitize_file(long_name);
         assert_eq!(result.len(), DEFAULT_MAX_LEN);
-        assert!(validate(&result).is_ok());
+        assert!(validate_file(&result).is_ok());
     }
 
     #[test]
     fn test_sanitize_truncation_preserves_extension() {
         let mut long_name = vec![b'a'; 260];
         long_name.extend_from_slice(b".txt");
-        let result = sanitize(long_name);
+        let result = sanitize_file(long_name);
         assert_eq!(result.len(), DEFAULT_MAX_LEN);
         assert!(result.ends_with(b".txt"));
-        assert!(validate(&result).is_ok());
+        assert!(validate_file(&result).is_ok());
     }
 
     #[test]
     fn test_truncate_does_not_split_utf8() {
-        let opts = SanitizeOptions {
+        let opts = SanitizationOptions {
             max_len: 10,
             ..Default::default()
         };
@@ -710,7 +766,7 @@ mod tests {
         // "aaaa你好" = 4 bytes + 3 bytes + 3 bytes = 10 bytes exactly, should fit
         let input = "aaaa你好";
         assert_eq!(input.len(), 10);
-        let result = sanitize_with_options(input, &opts);
+        let result = sanitize_file_with_options(input, &opts);
         assert_eq!(result.len(), 10);
         assert!(std::str::from_utf8(&result).is_ok());
 
@@ -718,7 +774,7 @@ mod tests {
         // Should truncate to "aaaaa你" (8 bytes) not split the 好 character
         let input = "aaaaa你好";
         assert_eq!(input.len(), 11);
-        let result = sanitize_with_options(input, &opts);
+        let result = sanitize_file_with_options(input, &opts);
         assert!(
             std::str::from_utf8(&result).is_ok(),
             "truncation split a UTF-8 character: {:?}",
@@ -729,7 +785,7 @@ mod tests {
 
     #[test]
     fn test_truncate_preserves_extension_without_splitting_utf8() {
-        let opts = SanitizeOptions {
+        let opts = SanitizationOptions {
             max_len: 15,
             preserve_extension: true,
             ..Default::default()
@@ -739,7 +795,7 @@ mod tests {
         // Should not split a UTF-8 char when making room for extension
         let input = "你好你好你.txt";
         assert_eq!(input.len(), 19);
-        let result = sanitize_with_options(input, &opts);
+        let result = sanitize_file_with_options(input, &opts);
         assert!(
             std::str::from_utf8(&result).is_ok(),
             "truncation split a UTF-8 character: {:?}",
@@ -763,10 +819,10 @@ mod tests {
         ];
 
         for &input in test_cases {
-            let result = sanitize(input);
+            let result = sanitize_file(input);
             assert!(
-                validate(&result).is_ok(),
-                "sanitize({:?}) = {:?} failed validation",
+                validate_file(&result).is_ok(),
+                "sanitize_file({:?}) = {:?} failed validation",
                 input,
                 result
             );
@@ -776,20 +832,20 @@ mod tests {
     #[test]
     fn test_asref_accepts_various_types() {
         // &str
-        assert!(is_safe("file.txt"));
+        assert!(is_file_safe("file.txt"));
         // &[u8]
-        assert!(is_safe(b"file.txt"));
+        assert!(is_file_safe(b"file.txt"));
         // String
-        assert!(is_safe(String::from("file.txt")));
+        assert!(is_file_safe(String::from("file.txt")));
         // Vec<u8>
-        assert!(is_safe(vec![b'f', b'i', b'l', b'e']));
+        assert!(is_file_safe(vec![b'f', b'i', b'l', b'e']));
     }
 
     #[test]
     fn test_trailing_nul_disabled_by_default() {
         // NUL is blocked by default
         assert_eq!(
-            validate(b"file\x00"),
+            validate_file(b"file\x00"),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: 0x00
@@ -799,30 +855,30 @@ mod tests {
 
     #[test]
     fn test_trailing_nul_enabled() {
-        let opts = ValidateOptions {
+        let opts = ValidationOptions {
             allow_trailing_nul: true,
             ..Default::default()
         };
 
         // Valid: filename with trailing NULs
-        assert!(validate_with_options(b"file\x00", &opts).is_ok());
-        assert!(validate_with_options(b"file\x00\x00\x00", &opts).is_ok());
-        assert!(validate_with_options(b"a\x00", &opts).is_ok());
+        assert!(validate_file_with_options(b"file\x00", &opts).is_ok());
+        assert!(validate_file_with_options(b"file\x00\x00\x00", &opts).is_ok());
+        assert!(validate_file_with_options(b"a\x00", &opts).is_ok());
 
         // Valid: no NUL bytes at all
-        assert!(validate_with_options(b"file.txt", &opts).is_ok());
+        assert!(validate_file_with_options(b"file.txt", &opts).is_ok());
     }
 
     #[test]
     fn test_trailing_nul_embedded_nul_still_blocked() {
-        let opts = ValidateOptions {
+        let opts = ValidationOptions {
             allow_trailing_nul: true,
             ..Default::default()
         };
 
         // Embedded NUL (non-trailing) still blocked
         assert_eq!(
-            validate_with_options(b"file\x00z", &opts),
+            validate_file_with_options(b"file\x00z", &opts),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: 0x00
@@ -831,7 +887,7 @@ mod tests {
 
         // Embedded NUL in middle still blocked (trims trailing NULs first)
         assert_eq!(
-            validate_with_options(b"file\x00z\x00", &opts),
+            validate_file_with_options(b"file\x00z\x00", &opts),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: 0x00
@@ -841,14 +897,14 @@ mod tests {
 
     #[test]
     fn test_trailing_nul_only_trims_from_end() {
-        let opts = ValidateOptions {
+        let opts = ValidationOptions {
             allow_trailing_nul: true,
             ..Default::default()
         };
 
         // NULs not at the end are not trimmed
         assert_eq!(
-            validate_with_options(b"file\x00\x00z", &opts),
+            validate_file_with_options(b"file\x00\x00z", &opts),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: 0x00
@@ -858,49 +914,49 @@ mod tests {
 
     #[test]
     fn test_trailing_nul_empty_effective_name() {
-        let opts = ValidateOptions {
+        let opts = ValidationOptions {
             allow_trailing_nul: true,
             ..Default::default()
         };
 
         // Empty effective name (just NULs)
         assert_eq!(
-            validate_with_options(b"\x00", &opts),
+            validate_file_with_options(b"\x00", &opts),
             Err(SafeNameError::InvalidLength { len: 0, max: 255 })
         );
         assert_eq!(
-            validate_with_options(b"\x00\x00\x00", &opts),
+            validate_file_with_options(b"\x00\x00\x00", &opts),
             Err(SafeNameError::InvalidLength { len: 0, max: 255 })
         );
     }
 
     #[test]
     fn test_trailing_nul_length_check() {
-        let opts = ValidateOptions {
+        let opts = ValidationOptions {
             max_len: 5,
             allow_trailing_nul: true,
         };
 
         // Effective length is under limit
-        assert!(validate_with_options(b"file\x00\x00\x00", &opts).is_ok());
+        assert!(validate_file_with_options(b"file\x00\x00\x00", &opts).is_ok());
 
         // Effective length exceeds limit
         assert_eq!(
-            validate_with_options(b"toolong\x00", &opts),
+            validate_file_with_options(b"toolong\x00", &opts),
             Err(SafeNameError::InvalidLength { len: 7, max: 5 })
         );
     }
 
     #[test]
     fn test_trailing_nul_validation_still_applies() {
-        let opts = ValidateOptions {
+        let opts = ValidationOptions {
             allow_trailing_nul: true,
             ..Default::default()
         };
 
         // Leading dash still blocked (effective name is "-rf")
         assert_eq!(
-            validate_with_options(b"-rf\x00", &opts),
+            validate_file_with_options(b"-rf\x00", &opts),
             Err(SafeNameError::InvalidByte {
                 index: 0,
                 byte: b'-'
@@ -909,7 +965,7 @@ mod tests {
 
         // Trailing space still blocked (effective last char is space)
         assert_eq!(
-            validate_with_options(b"file \x00", &opts),
+            validate_file_with_options(b"file \x00", &opts),
             Err(SafeNameError::InvalidByte {
                 index: 4,
                 byte: b' '

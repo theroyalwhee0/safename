@@ -39,7 +39,10 @@
 //! assert!(result.is_err());
 //! ```
 
-use std::fmt;
+mod error;
+mod lookup;
+
+pub use error::{PathError, PathResult, SafeNameError, SafeNameResult};
 
 /// Unicode replacement character (U+FFFD) encoded as UTF-8.
 pub const REPLACEMENT_CHAR: &[u8] = &[0xEF, 0xBF, 0xBD];
@@ -47,146 +50,10 @@ pub const REPLACEMENT_CHAR: &[u8] = &[0xEF, 0xBF, 0xBD];
 /// ASCII underscore as a single-byte replacement option.
 pub const REPLACEMENT_UNDERSCORE: &[u8] = b"_";
 
-/// Error type describing why a filename is unsafe.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ValidationError {
-    /// Filename is empty
-    Empty,
-    /// Filename exceeds maximum length
-    TooLong { len: usize, max: usize },
-    /// Invalid byte at initial position (first byte of filename)
-    InvalidInitialByte(u8),
-    /// Invalid byte in middle position
-    InvalidMiddleByte(u8),
-    /// Invalid byte at final position (last byte of filename)
-    InvalidFinalByte(u8),
-    /// Filename is not valid UTF-8 (only with `require-utf8` feature)
-    #[cfg(feature = "require-utf8")]
-    InvalidUtf8,
-}
-
-impl fmt::Display for ValidationError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ValidationError::Empty => write!(f, "filename is empty"),
-            ValidationError::TooLong { len, max } => {
-                write!(f, "filename too long: {} bytes (max {})", len, max)
-            }
-            ValidationError::InvalidInitialByte(b) => {
-                write!(f, "invalid initial byte 0x{:02X}", b)
-            }
-            ValidationError::InvalidMiddleByte(b) => {
-                write!(f, "invalid middle byte 0x{:02X}", b)
-            }
-            ValidationError::InvalidFinalByte(b) => {
-                write!(f, "invalid final byte 0x{:02X}", b)
-            }
-            #[cfg(feature = "require-utf8")]
-            ValidationError::InvalidUtf8 => write!(f, "filename is not valid UTF-8"),
-        }
-    }
-}
-
 /// Default maximum filename length (NAME_MAX on most Unix systems)
 pub const DEFAULT_MAX_LEN: usize = 255;
 
-/// Bitmap for bytes allowed at the initial (first) position.
-/// Blocks: control chars (0x00-0x1F, 0x7F), dash, tilde, space, 0xFF
-/// Plus feature-gated: colon, backslash
-const fn make_initial_bitmap() -> [bool; 256] {
-    let mut bitmap = [true; 256];
-
-    // Block control characters 0x00-0x1F
-    let mut i = 0u8;
-    while i <= 0x1F {
-        bitmap[i as usize] = false;
-        i += 1;
-    }
-
-    // Block DEL (0x7F)
-    bitmap[0x7F] = false;
-
-    // Block 0xFF (invalid UTF-8 leading byte)
-    bitmap[0xFF] = false;
-
-    // Block leading dash (command-line option injection)
-    bitmap[b'-' as usize] = false;
-
-    // Block leading tilde (shell home directory expansion)
-    bitmap[b'~' as usize] = false;
-
-    // Block leading space (quoting issues)
-    bitmap[b' ' as usize] = false;
-
-    bitmap
-}
-
-/// Bitmap for bytes allowed in middle positions.
-/// Blocks: control chars (0x00-0x1F, 0x7F), 0xFF
-/// Plus feature-gated: colon, backslash
-const fn make_middle_bitmap() -> [bool; 256] {
-    let mut bitmap = [true; 256];
-
-    // Block control characters 0x00-0x1F
-    let mut i = 0u8;
-    while i <= 0x1F {
-        bitmap[i as usize] = false;
-        i += 1;
-    }
-
-    // Block DEL (0x7F)
-    bitmap[0x7F] = false;
-
-    // Block 0xFF (invalid UTF-8 leading byte)
-    bitmap[0xFF] = false;
-
-    bitmap
-}
-
-/// Bitmap for bytes allowed at the final (last) position.
-/// Blocks: control chars (0x00-0x1F, 0x7F), space, 0xFF
-/// Plus feature-gated: colon, backslash
-const fn make_final_bitmap() -> [bool; 256] {
-    let mut bitmap = [true; 256];
-
-    // Block control characters 0x00-0x1F
-    let mut i = 0u8;
-    while i <= 0x1F {
-        bitmap[i as usize] = false;
-        i += 1;
-    }
-
-    // Block DEL (0x7F)
-    bitmap[0x7F] = false;
-
-    // Block 0xFF (invalid UTF-8 leading byte)
-    bitmap[0xFF] = false;
-
-    // Block trailing space (quoting issues)
-    bitmap[b' ' as usize] = false;
-
-    bitmap
-}
-
-static INITIAL_BITMAP: [bool; 256] = make_initial_bitmap();
-static MIDDLE_BITMAP: [bool; 256] = make_middle_bitmap();
-static FINAL_BITMAP: [bool; 256] = make_final_bitmap();
-
-/// Check if a byte is blocked by feature-gated rules.
-#[inline]
-const fn feature_blocked(#[allow(unused)] byte: u8) -> bool {
-    #[cfg(feature = "block-colon")]
-    if byte == b':' {
-        return true;
-    }
-
-    #[cfg(feature = "block-backslash")]
-    if byte == b'\\' {
-        return true;
-    }
-
-    false
-}
+use lookup::{BLOCKED_ALWAYS, BLOCKED_FINAL, BLOCKED_INITIAL};
 
 /// Validates a filename component (what you'd get from `Path::file_name()`).
 ///
@@ -200,18 +67,18 @@ const fn feature_blocked(#[allow(unused)] byte: u8) -> bool {
 /// # Returns
 ///
 /// * `Ok(())` if the filename passes all validation rules
-/// * `Err(ValidationError)` describing the first rule violation found
+/// * `Err(SafeNameError)` describing the first rule violation found
 ///
 /// # Example
 ///
 /// ```
-/// use safename::{validate, ValidationError};
+/// use safename::{validate, SafeNameError};
 ///
 /// assert!(validate(b"safe_file.txt").is_ok());
-/// assert_eq!(validate(b""), Err(ValidationError::Empty));
-/// assert_eq!(validate(b"-rf"), Err(ValidationError::InvalidInitialByte(b'-')));
+/// assert_eq!(validate(b""), Err(SafeNameError::Empty));
+/// assert_eq!(validate(b"-rf"), Err(SafeNameError::InvalidByte { index: 0, byte: b'-' }));
 /// ```
-pub fn validate(filename: &[u8]) -> Result<(), ValidationError> {
+pub fn validate(filename: &[u8]) -> SafeNameResult<()> {
     validate_with_max_len(filename, DEFAULT_MAX_LEN)
 }
 
@@ -225,18 +92,18 @@ pub fn validate(filename: &[u8]) -> Result<(), ValidationError> {
 /// # Returns
 ///
 /// * `Ok(())` if the filename passes all validation rules
-/// * `Err(ValidationError)` describing the first rule violation found
-pub fn validate_with_max_len(filename: &[u8], max_len: usize) -> Result<(), ValidationError> {
+/// * `Err(SafeNameError)` describing the first rule violation found
+pub fn validate_with_max_len(filename: &[u8], max_len: usize) -> SafeNameResult<()> {
     let len = filename.len();
 
     // Check empty
     if len == 0 {
-        return Err(ValidationError::Empty);
+        return Err(SafeNameError::Empty);
     }
 
     // Check length limit
     if len > max_len {
-        return Err(ValidationError::TooLong { len, max: max_len });
+        return Err(SafeNameError::TooLong { len, max: max_len });
     }
 
     // Special case: "." and ".." are allowed
@@ -247,20 +114,25 @@ pub fn validate_with_max_len(filename: &[u8], max_len: usize) -> Result<(), Vali
     // Single-byte filename: check against both initial and final rules
     if len == 1 {
         let byte = filename[0];
+        let b = byte as usize;
 
-        if !INITIAL_BITMAP[byte as usize] {
-            return Err(ValidationError::InvalidInitialByte(byte));
+        if BLOCKED_ALWAYS[b] {
+            return Err(SafeNameError::InvalidByte { index: 0, byte });
         }
-        if !FINAL_BITMAP[byte as usize] {
-            return Err(ValidationError::InvalidFinalByte(byte));
+        if BLOCKED_INITIAL[b] {
+            return Err(SafeNameError::InvalidByte { index: 0, byte });
         }
-        if feature_blocked(byte) {
-            return Err(ValidationError::InvalidMiddleByte(byte));
+        if BLOCKED_FINAL[b] {
+            return Err(SafeNameError::InvalidByte { index: 0, byte });
         }
 
         #[cfg(feature = "require-utf8")]
-        if std::str::from_utf8(filename).is_err() {
-            return Err(ValidationError::InvalidUtf8);
+        if let Err(e) = std::str::from_utf8(filename) {
+            let index = e.valid_up_to();
+            return Err(SafeNameError::InvalidByte {
+                index,
+                byte: filename[index],
+            });
         }
 
         return Ok(());
@@ -270,29 +142,27 @@ pub fn validate_with_max_len(filename: &[u8], max_len: usize) -> Result<(), Vali
     let last_idx = len - 1;
 
     for (i, &byte) in filename.iter().enumerate() {
-        // Check feature-gated blocks first (apply to all positions)
-        if feature_blocked(byte) {
-            return Err(ValidationError::InvalidMiddleByte(byte));
-        }
+        let b = byte as usize;
 
-        // Check position-dependent rules
-        if i == 0 {
-            if !INITIAL_BITMAP[byte as usize] {
-                return Err(ValidationError::InvalidInitialByte(byte));
-            }
-        } else if i == last_idx {
-            if !FINAL_BITMAP[byte as usize] {
-                return Err(ValidationError::InvalidFinalByte(byte));
-            }
-        } else if !MIDDLE_BITMAP[byte as usize] {
-            return Err(ValidationError::InvalidMiddleByte(byte));
+        if BLOCKED_ALWAYS[b] {
+            return Err(SafeNameError::InvalidByte { index: i, byte });
+        }
+        if i == 0 && BLOCKED_INITIAL[b] {
+            return Err(SafeNameError::InvalidByte { index: i, byte });
+        }
+        if i == last_idx && BLOCKED_FINAL[b] {
+            return Err(SafeNameError::InvalidByte { index: i, byte });
         }
     }
 
     // Check UTF-8 validity at the end
     #[cfg(feature = "require-utf8")]
-    if std::str::from_utf8(filename).is_err() {
-        return Err(ValidationError::InvalidUtf8);
+    if let Err(e) = std::str::from_utf8(filename) {
+        let index = e.valid_up_to();
+        return Err(SafeNameError::InvalidByte {
+            index,
+            byte: filename[index],
+        });
     }
 
     Ok(())
@@ -307,29 +177,26 @@ pub fn validate_with_max_len(filename: &[u8], max_len: usize) -> Result<(), Vali
 /// # Returns
 ///
 /// * `Ok(())` if all path components pass validation
-/// * `Err((index, ValidationError))` with the component index and error
+/// * `Err(PathError)` with the component index and error
 ///
 /// # Example
 ///
 /// ```
-/// use safename::{validate_path, ValidationError};
+/// use safename::{validate_path, SafeNameError};
 ///
 /// assert!(validate_path(b"/home/user/file.txt").is_ok());
 /// assert!(validate_path(b"relative/path/file.txt").is_ok());
 ///
-/// // Component 2 starts with dash
+/// // Component 1 starts with dash
 /// let result = validate_path(b"/home/-rf");
 /// assert!(result.is_err());
 /// ```
-pub fn validate_path(path: &[u8]) -> Result<(), (usize, ValidationError)> {
+pub fn validate_path(path: &[u8]) -> PathResult<()> {
     validate_path_with_max_len(path, DEFAULT_MAX_LEN)
 }
 
 /// Validates a full path with a custom maximum component length.
-pub fn validate_path_with_max_len(
-    path: &[u8],
-    max_len: usize,
-) -> Result<(), (usize, ValidationError)> {
+pub fn validate_path_with_max_len(path: &[u8], max_len: usize) -> PathResult<()> {
     let mut component_idx = 0;
     let mut start = 0;
 
@@ -338,7 +205,8 @@ pub fn validate_path_with_max_len(
             // Skip empty components (leading/trailing/consecutive slashes)
             if i > start {
                 let component = &path[start..i];
-                validate_with_max_len(component, max_len).map_err(|e| (component_idx, e))?;
+                validate_with_max_len(component, max_len)
+                    .map_err(|e| PathError::new(component_idx, e))?;
                 component_idx += 1;
             }
             start = i + 1;
@@ -348,7 +216,7 @@ pub fn validate_path_with_max_len(
     // Handle final component (if any)
     if start < path.len() {
         let component = &path[start..];
-        validate_with_max_len(component, max_len).map_err(|e| (component_idx, e))?;
+        validate_with_max_len(component, max_len).map_err(|e| PathError::new(component_idx, e))?;
     }
 
     Ok(())
@@ -499,21 +367,15 @@ pub fn sanitize_with_options(filename: &[u8], options: &SanitizeOptions) -> Vec<
     let last_idx = len - 1;
 
     for (i, &byte) in filename.iter().enumerate() {
-        let is_valid = if i == 0 {
-            // Initial position
-            INITIAL_BITMAP[byte as usize] && !feature_blocked(byte)
-        } else if i == last_idx {
-            // Final position
-            FINAL_BITMAP[byte as usize] && !feature_blocked(byte)
-        } else {
-            // Middle position
-            MIDDLE_BITMAP[byte as usize] && !feature_blocked(byte)
-        };
+        let b = byte as usize;
+        let is_blocked = BLOCKED_ALWAYS[b]
+            || (i == 0 && BLOCKED_INITIAL[b])
+            || (i == last_idx && BLOCKED_FINAL[b]);
 
-        if is_valid {
-            result.push(byte);
-        } else {
+        if is_blocked {
             result.extend_from_slice(options.replacement);
+        } else {
+            result.push(byte);
         }
     }
 
@@ -629,7 +491,7 @@ mod tests {
 
     #[test]
     fn test_empty_filename() {
-        assert_eq!(validate(b""), Err(ValidationError::Empty));
+        assert_eq!(validate(b""), Err(SafeNameError::Empty));
         assert!(!is_safe(""));
     }
 
@@ -638,7 +500,7 @@ mod tests {
         let long_name = [b'a'; 256];
         assert_eq!(
             validate(&long_name),
-            Err(ValidationError::TooLong { len: 256, max: 255 })
+            Err(SafeNameError::TooLong { len: 256, max: 255 })
         );
 
         // Exactly 255 should be fine
@@ -648,37 +510,55 @@ mod tests {
 
     #[test]
     fn test_control_characters() {
-        // NUL
-        assert!(matches!(
+        // NUL at index 4
+        assert_eq!(
             validate(b"file\x00name"),
-            Err(ValidationError::InvalidMiddleByte(0x00))
-        ));
-        // Newline
-        assert!(matches!(
+            Err(SafeNameError::InvalidByte {
+                index: 4,
+                byte: 0x00
+            })
+        );
+        // Newline at index 4
+        assert_eq!(
             validate(b"file\nname"),
-            Err(ValidationError::InvalidMiddleByte(0x0A))
-        ));
-        // Tab
-        assert!(matches!(
+            Err(SafeNameError::InvalidByte {
+                index: 4,
+                byte: 0x0A
+            })
+        );
+        // Tab at index 4
+        assert_eq!(
             validate(b"file\tname"),
-            Err(ValidationError::InvalidMiddleByte(0x09))
-        ));
-        // DEL
-        assert!(matches!(
+            Err(SafeNameError::InvalidByte {
+                index: 4,
+                byte: 0x09
+            })
+        );
+        // DEL at index 4
+        assert_eq!(
             validate(b"file\x7Fname"),
-            Err(ValidationError::InvalidMiddleByte(0x7F))
-        ));
+            Err(SafeNameError::InvalidByte {
+                index: 4,
+                byte: 0x7F
+            })
+        );
     }
 
     #[test]
     fn test_leading_dash() {
         assert_eq!(
             validate(b"-rf"),
-            Err(ValidationError::InvalidInitialByte(b'-'))
+            Err(SafeNameError::InvalidByte {
+                index: 0,
+                byte: b'-'
+            })
         );
         assert_eq!(
             validate(b"--help"),
-            Err(ValidationError::InvalidInitialByte(b'-'))
+            Err(SafeNameError::InvalidByte {
+                index: 0,
+                byte: b'-'
+            })
         );
         // Dash in middle is fine
         assert!(is_safe("file-name"));
@@ -688,7 +568,10 @@ mod tests {
     fn test_leading_tilde() {
         assert_eq!(
             validate(b"~user"),
-            Err(ValidationError::InvalidInitialByte(b'~'))
+            Err(SafeNameError::InvalidByte {
+                index: 0,
+                byte: b'~'
+            })
         );
         // Tilde in middle is fine
         assert!(is_safe("file~backup"));
@@ -698,7 +581,10 @@ mod tests {
     fn test_leading_space() {
         assert_eq!(
             validate(b" file"),
-            Err(ValidationError::InvalidInitialByte(b' '))
+            Err(SafeNameError::InvalidByte {
+                index: 0,
+                byte: b' '
+            })
         );
     }
 
@@ -706,7 +592,10 @@ mod tests {
     fn test_trailing_space() {
         assert_eq!(
             validate(b"file "),
-            Err(ValidationError::InvalidFinalByte(b' '))
+            Err(SafeNameError::InvalidByte {
+                index: 4,
+                byte: b' '
+            })
         );
         // Space in middle is fine
         assert!(is_safe("file name"));
@@ -724,19 +613,25 @@ mod tests {
 
     #[test]
     fn test_0xff() {
-        assert!(matches!(
+        assert_eq!(
             validate(b"file\xFFname"),
-            Err(ValidationError::InvalidMiddleByte(0xFF))
-        ));
+            Err(SafeNameError::InvalidByte {
+                index: 4,
+                byte: 0xFF
+            })
+        );
     }
 
     #[test]
     #[cfg(feature = "block-colon")]
     fn test_colon_blocked() {
-        assert!(matches!(
+        assert_eq!(
             validate(b"file:name"),
-            Err(ValidationError::InvalidMiddleByte(b':'))
-        ));
+            Err(SafeNameError::InvalidByte {
+                index: 4,
+                byte: b':'
+            })
+        );
     }
 
     #[test]
@@ -748,10 +643,13 @@ mod tests {
     #[test]
     #[cfg(feature = "block-backslash")]
     fn test_backslash_blocked() {
-        assert!(matches!(
+        assert_eq!(
             validate(b"file\\name"),
-            Err(ValidationError::InvalidMiddleByte(b'\\'))
-        ));
+            Err(SafeNameError::InvalidByte {
+                index: 4,
+                byte: b'\\'
+            })
+        );
     }
 
     #[test]
@@ -763,8 +661,14 @@ mod tests {
     #[test]
     #[cfg(feature = "require-utf8")]
     fn test_invalid_utf8() {
-        // Invalid UTF-8 sequence (continuation byte without leader)
-        assert_eq!(validate(b"file\x80name"), Err(ValidationError::InvalidUtf8));
+        // Invalid UTF-8 sequence (continuation byte without leader) at index 4
+        assert_eq!(
+            validate(b"file\x80name"),
+            Err(SafeNameError::InvalidByte {
+                index: 4,
+                byte: 0x80
+            })
+        );
         // Valid UTF-8 should pass
         assert!(is_safe("valid_utf8_αβγ"));
     }
@@ -778,10 +682,16 @@ mod tests {
 
         // Component with leading dash (home=0, -rf=1)
         let result = validate_path(b"/home/-rf");
-        assert!(matches!(
-            result,
-            Err((1, ValidationError::InvalidInitialByte(b'-')))
-        ));
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert_eq!(err.index, 1);
+        assert_eq!(
+            err.error,
+            SafeNameError::InvalidByte {
+                index: 0,
+                byte: b'-'
+            }
+        );
 
         // Empty components are skipped (consecutive slashes)
         assert!(validate_path(b"/home//user").is_ok());

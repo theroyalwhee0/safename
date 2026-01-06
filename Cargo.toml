@@ -7,14 +7,29 @@ keywords = ["filename", "security", "validation", "path", "sanitization"]
 categories = ["filesystem"]
 
 [features]
-default = ["strict"]
-# Enable all additional restrictions
-strict = ["block-colon", "block-backslash", "require-utf8"]
+default = ["basic"]
+# Cross-platform safety: blocks colon, backslash, and requires UTF-8
+basic = ["block-colon", "block-backslash", "require-utf8"]
+# Shell safety: blocks shell metacharacters without breaking common filenames
+strict = ["basic", "block-quotes", "block-chaining", "block-redirection", "block-expansion"]
+# Maximum restriction: includes brackets which may break filenames like "file (copy).txt"
+all = ["strict", "block-brackets"]
 # Block colon (:) to prevent injection in PATH, LD_LIBRARY_PATH, /etc/passwd-style formats
 block-colon = []
 # Block backslash (\) to prevent path traversal via cross-platform normalization
 block-backslash = []
+# Block single (') and double (") quotes to prevent shell injection
+block-quotes = []
+# Block shell command chaining (&, ;, |) for &&, ;, and ||
+block-chaining = []
+# Block redirection (|, >, <) to prevent shell I/O manipulation
+block-redirection = []
+# Block shell expansion characters ($, %, *, ?, `)
+block-expansion = []
+# Block brackets and parentheses ([], ()) - subshells and glob classes
+block-brackets = []
 # Require valid UTF-8 filenames
 require-utf8 = []
 
 [dependencies]
+thiserror = "2.0.17"

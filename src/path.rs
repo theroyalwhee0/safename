@@ -8,14 +8,12 @@ use crate::name::{SanitizeOptions, ValidateOptions, sanitize_with_options, valid
 /// Accepts any type that can be referenced as bytes: `&[u8]`, `&str`, `String`,
 /// `Vec<u8>`, etc.
 ///
-/// # Arguments
+/// # Errors
 ///
-/// * `path` - The path to validate
+/// Returns [`PathError`] if any path component violates validation rules.
+/// The error includes the component index and the underlying [`SafeNameError`].
 ///
-/// # Returns
-///
-/// * `Ok(())` if all path components pass validation
-/// * `Err(PathError)` with the component index and error
+/// [`SafeNameError`]: crate::SafeNameError
 ///
 /// # Example
 ///
@@ -35,6 +33,10 @@ pub fn validate_path(path: impl AsRef<[u8]>) -> PathResult<()> {
 }
 
 /// Validates a full path with custom options.
+///
+/// # Errors
+///
+/// Returns [`PathError`] if any path component violates validation rules.
 pub fn validate_path_with_options(
     path: impl AsRef<[u8]>,
     options: &ValidateOptions,

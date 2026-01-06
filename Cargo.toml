@@ -1,7 +1,9 @@
 [package]
 name = "safename"
 version = "0.1.0"
+authors = ["Adam Mill <hismajesty@theroyalwhee.com>"]
 edition = "2024"
+rust-version = "1.89.0"
 description = "Filename validation for security hardening based on the proposed Linux safename LSM"
 keywords = ["filename", "security", "validation", "path", "sanitization"]
 categories = ["filesystem"]
@@ -33,3 +35,24 @@ require-utf8 = []
 
 [dependencies]
 thiserror = "2.0.17"
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+
+[lints.rustdoc]
+missing_crate_level_docs = "deny"
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+invalid_codeblock_attributes = "deny"
+bare_urls = "deny"
+redundant_explicit_links = "deny"
+
+[lints.clippy]
+print_stdout = "deny"
+print_stderr = "deny"
+disallowed_methods = "deny"
+missing_docs_in_private_items = "deny"
+missing_panics_doc = "deny"
+missing_errors_doc = "deny"
+missing_safety_doc = "deny"

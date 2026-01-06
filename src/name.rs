@@ -36,14 +36,11 @@ impl Default for ValidateOptions {
 /// Accepts any type that can be referenced as bytes: `&[u8]`, `&str`, `String`,
 /// `Vec<u8>`, `Path`, `OsStr`, etc.
 ///
-/// # Arguments
+/// # Errors
 ///
-/// * `filename` - The filename to validate
-///
-/// # Returns
-///
-/// * `Ok(())` if the filename passes all validation rules
-/// * `Err(SafeNameError)` describing the first rule violation found
+/// Returns [`SafeNameError`] if the filename violates any validation rule:
+/// - [`InvalidLength`](SafeNameError::InvalidLength) if empty or exceeds max length
+/// - [`InvalidByte`](SafeNameError::InvalidByte) if contains a blocked byte
 ///
 /// # Example
 ///
@@ -61,15 +58,11 @@ pub fn validate(filename: impl AsRef<[u8]>) -> SafeNameResult<()> {
 
 /// Validates a filename component with custom options.
 ///
-/// # Arguments
+/// # Errors
 ///
-/// * `filename` - The filename to validate
-/// * `options` - Validation options
-///
-/// # Returns
-///
-/// * `Ok(())` if the filename passes all validation rules
-/// * `Err(SafeNameError)` describing the first rule violation found
+/// Returns [`SafeNameError`] if the filename violates any validation rule:
+/// - [`InvalidLength`](SafeNameError::InvalidLength) if empty or exceeds max length
+/// - [`InvalidByte`](SafeNameError::InvalidByte) if contains a blocked byte
 pub fn validate_with_options(
     filename: impl AsRef<[u8]>,
     options: &ValidateOptions,
@@ -293,7 +286,8 @@ pub fn sanitize_with_options(filename: impl AsRef<[u8]>, options: &SanitizeOptio
     #[cfg(feature = "require-utf8")]
     {
         if std::str::from_utf8(&result).is_err() {
-            // Re-sanitize using from_utf8_lossy
+            // Replace invalid UTF-8 sequences with replacement character
+            #[allow(clippy::disallowed_methods)]
             let lossy = String::from_utf8_lossy(&result);
             result = lossy.into_owned().into_bytes();
         }

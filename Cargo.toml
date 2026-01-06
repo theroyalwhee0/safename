@@ -1,0 +1,20 @@
+[package]
+name = "safename"
+version = "0.1.0"
+edition = "2024"
+description = "Filename validation for security hardening based on the proposed Linux safename LSM"
+keywords = ["filename", "security", "validation", "path", "sanitization"]
+categories = ["filesystem", "no-std"]
+
+[features]
+default = ["strict"]
+# Enable all additional restrictions
+strict = ["block-colon", "block-backslash", "require-utf8"]
+# Block colon (:) to prevent injection in PATH, LD_LIBRARY_PATH, /etc/passwd-style formats
+block-colon = []
+# Block backslash (\) to prevent path traversal via cross-platform normalization
+block-backslash = []
+# Require valid UTF-8 filenames
+require-utf8 = []
+
+[dependencies]

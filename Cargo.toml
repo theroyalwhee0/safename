@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Filename validation for security hardening based on the proposed Linux safename LSM"
 keywords = ["filename", "security", "validation", "path", "sanitization"]
-categories = ["filesystem", "no-std"]
+categories = ["filesystem"]
 
 [features]
 default = ["strict"]

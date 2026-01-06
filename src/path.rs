@@ -112,15 +112,15 @@ pub fn sanitize_path_with_options(
     let mut result = Vec::with_capacity(path.len());
     let mut start = 0;
 
-    for (i, &byte) in path.iter().enumerate() {
+    for (idx, &byte) in path.iter().enumerate() {
         if byte == b'/' {
             // Add any accumulated component
-            if i > start {
-                let component = &path[start..i];
+            if idx > start {
+                let component = &path[start..idx];
                 result.extend_from_slice(&sanitize_with_options(component, options));
             }
             result.push(b'/');
-            start = i + 1;
+            start = idx + 1;
         }
     }
 

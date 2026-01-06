@@ -288,10 +288,7 @@ pub fn sanitize_with_options(filename: impl AsRef<[u8]>, options: &SanitizeOptio
     #[cfg(feature = "require-utf8")]
     {
         if std::str::from_utf8(&result).is_err() {
-            // Replace invalid UTF-8 sequences with replacement character
-            #[allow(clippy::disallowed_methods)]
-            let lossy = String::from_utf8_lossy(&result);
-            result = lossy.into_owned().into_bytes();
+            result = replace_invalid_utf8(&result, options.replacement);
         }
     }
 
@@ -372,6 +369,50 @@ fn find_utf8_boundary(bytes: &[u8], max_pos: usize) -> usize {
     }
 
     end
+}
+
+/// Replaces invalid UTF-8 sequences with the given replacement bytes.
+#[cfg(feature = "require-utf8")]
+fn replace_invalid_utf8(bytes: &[u8], replacement: &[u8]) -> Vec<u8> {
+    let mut result = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+
+    while i < bytes.len() {
+        let byte = bytes[i];
+
+        // Determine expected sequence length from first byte
+        let seq_len = match byte {
+            0x00..=0x7F => 1,
+            0xC2..=0xDF => 2,
+            0xE0..=0xEF => 3,
+            0xF0..=0xF4 => 4,
+            _ => {
+                // Invalid start byte (0x80-0xBF, 0xC0-0xC1, 0xF5-0xFF)
+                result.extend_from_slice(replacement);
+                i += 1;
+                continue;
+            }
+        };
+
+        // Check if we have enough bytes
+        if i + seq_len > bytes.len() {
+            result.extend_from_slice(replacement);
+            i += 1;
+            continue;
+        }
+
+        // Validate the sequence
+        let seq = &bytes[i..i + seq_len];
+        if std::str::from_utf8(seq).is_ok() {
+            result.extend_from_slice(seq);
+            i += seq_len;
+        } else {
+            result.extend_from_slice(replacement);
+            i += 1;
+        }
+    }
+
+    result
 }
 
 #[cfg(test)]
@@ -568,6 +609,22 @@ mod tests {
             })
         );
         assert!(is_safe("valid_utf8_αβγ"));
+    }
+
+    #[test]
+    #[cfg(feature = "require-utf8")]
+    fn test_sanitize_invalid_utf8_uses_custom_replacement() {
+        // Default replacement is underscore
+        let result = sanitize(b"file\x80name");
+        assert_eq!(result, b"file_name");
+
+        // Custom replacement
+        let opts = SanitizeOptions {
+            replacement: b"X",
+            ..Default::default()
+        };
+        let result = sanitize_with_options(b"file\x80name", &opts);
+        assert_eq!(result, b"fileXname");
     }
 
     #[test]

@@ -8,13 +8,9 @@ pub type SafeNameResult<T> = Result<T, SafeNameError>;
 /// Error type describing why a filename is unsafe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum SafeNameError {
-    /// Filename is empty
-    #[error("filename is empty")]
-    Empty,
-
-    /// Filename exceeds maximum length
-    #[error("filename too long: {len} bytes (max {max})")]
-    TooLong {
+    /// Filename length is outside valid range (1..=max_len)
+    #[error("invalid length {len} (must be 1..={max})")]
+    InvalidLength {
         /// Actual length of the filename
         len: usize,
         /// Maximum allowed length

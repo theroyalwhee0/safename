@@ -5,13 +5,39 @@
 pub const BLOCKED_ALWAYS: [bool; 256] = {
     let mut bytes = [false; 256];
     // Control characters: 0x00 (NUL) through 0x1F (US)
-    let mut idx = 0;
-    while idx <= 0x1F {
-        bytes[idx] = true;
-        idx += 1;
-    }
-    // 0x7F: DEL control character
-    bytes[0x7F] = true;
+    bytes[0x00] = true; // NUL
+    bytes[0x01] = true; // SOH
+    bytes[0x02] = true; // STX
+    bytes[0x03] = true; // ETX
+    bytes[0x04] = true; // EOT
+    bytes[0x05] = true; // ENQ
+    bytes[0x06] = true; // ACK
+    bytes[0x07] = true; // BEL
+    bytes[0x08] = true; // BS
+    bytes[0x09] = true; // HT (tab)
+    bytes[0x0A] = true; // LF (newline)
+    bytes[0x0B] = true; // VT
+    bytes[0x0C] = true; // FF
+    bytes[0x0D] = true; // CR
+    bytes[0x0E] = true; // SO
+    bytes[0x0F] = true; // SI
+    bytes[0x10] = true; // DLE
+    bytes[0x11] = true; // DC1
+    bytes[0x12] = true; // DC2
+    bytes[0x13] = true; // DC3
+    bytes[0x14] = true; // DC4
+    bytes[0x15] = true; // NAK
+    bytes[0x16] = true; // SYN
+    bytes[0x17] = true; // ETB
+    bytes[0x18] = true; // CAN
+    bytes[0x19] = true; // EM
+    bytes[0x1A] = true; // SUB
+    bytes[0x1B] = true; // ESC
+    bytes[0x1C] = true; // FS
+    bytes[0x1D] = true; // GS
+    bytes[0x1E] = true; // RS
+    bytes[0x1F] = true; // US
+    bytes[0x7F] = true; // DEL
     // 0xFF: Invalid UTF-8 leading byte
     bytes[0xFF] = true;
     #[cfg(feature = "block-colon")]

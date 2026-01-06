@@ -1,0 +1,178 @@
+//! Path validation and sanitization.
+
+use crate::error::{PathError, PathResult};
+use crate::name::{SanitizeOptions, ValidateOptions, sanitize_with_options, validate_with_options};
+
+/// Validates a full path by splitting on `/` and validating each component.
+///
+/// Accepts any type that can be referenced as bytes: `&[u8]`, `&str`, `String`,
+/// `Vec<u8>`, etc.
+///
+/// # Arguments
+///
+/// * `path` - The path to validate
+///
+/// # Returns
+///
+/// * `Ok(())` if all path components pass validation
+/// * `Err(PathError)` with the component index and error
+///
+/// # Example
+///
+/// ```
+/// use safename::{validate_path, SafeNameError};
+///
+/// assert!(validate_path(b"/home/user/file.txt").is_ok());
+/// assert!(validate_path("/home/user/file.txt").is_ok());
+/// assert!(validate_path(b"relative/path/file.txt").is_ok());
+///
+/// // Component 1 starts with dash
+/// let result = validate_path(b"/home/-rf");
+/// assert!(result.is_err());
+/// ```
+pub fn validate_path(path: impl AsRef<[u8]>) -> PathResult<()> {
+    validate_path_with_options(path, &ValidateOptions::default())
+}
+
+/// Validates a full path with custom options.
+pub fn validate_path_with_options(
+    path: impl AsRef<[u8]>,
+    options: &ValidateOptions,
+) -> PathResult<()> {
+    let path = path.as_ref();
+    let mut component_idx = 0;
+    let mut start = 0;
+
+    for (idx, &byte) in path.iter().enumerate() {
+        if byte == b'/' {
+            // Skip empty components (leading/trailing/consecutive slashes)
+            if idx > start {
+                let component = &path[start..idx];
+                validate_with_options(component, options)
+                    .map_err(|err| PathError::new(component_idx, err))?;
+                component_idx += 1;
+            }
+            start = idx + 1;
+        }
+    }
+
+    // Handle final component (if any)
+    if start < path.len() {
+        let component = &path[start..];
+        validate_with_options(component, options)
+            .map_err(|err| PathError::new(component_idx, err))?;
+    }
+
+    Ok(())
+}
+
+/// Checks if a full path is safe according to all enabled validation rules.
+///
+/// Accepts any type that can be referenced as bytes: `&[u8]`, `&str`, `String`,
+/// `Vec<u8>`, etc.
+///
+/// # Example
+///
+/// ```
+/// use safename::is_path_safe;
+///
+/// assert!(is_path_safe("/home/user/file.txt"));
+/// assert!(is_path_safe(b"/home/user/file.txt"));
+/// assert!(!is_path_safe("/home/-rf"));
+/// ```
+pub fn is_path_safe(path: impl AsRef<[u8]>) -> bool {
+    validate_path(path).is_ok()
+}
+
+/// Sanitizes a full path by sanitizing each component.
+///
+/// Accepts any type that can be referenced as bytes: `&[u8]`, `&str`, `String`,
+/// `Vec<u8>`, etc.
+///
+/// # Example
+///
+/// ```
+/// use safename::sanitize_path;
+///
+/// assert_eq!(sanitize_path(b"/home/-rf"), b"/home/_rf");
+/// assert_eq!(sanitize_path("/home/-rf"), b"/home/_rf");
+/// ```
+pub fn sanitize_path(path: impl AsRef<[u8]>) -> Vec<u8> {
+    sanitize_path_with_options(path, &SanitizeOptions::default())
+}
+
+/// Sanitizes a full path with custom options.
+pub fn sanitize_path_with_options(
+    path: impl AsRef<[u8]>,
+    options: &SanitizeOptions<'_>,
+) -> Vec<u8> {
+    let path = path.as_ref();
+    let mut result = Vec::with_capacity(path.len());
+    let mut start = 0;
+
+    for (i, &byte) in path.iter().enumerate() {
+        if byte == b'/' {
+            // Add any accumulated component
+            if i > start {
+                let component = &path[start..i];
+                result.extend_from_slice(&sanitize_with_options(component, options));
+            }
+            result.push(b'/');
+            start = i + 1;
+        }
+    }
+
+    // Handle final component
+    if start < path.len() {
+        let component = &path[start..];
+        result.extend_from_slice(&sanitize_with_options(component, options));
+    }
+
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::SafeNameError;
+
+    #[test]
+    fn test_path_validation() {
+        assert!(validate_path(b"/home/user/file.txt").is_ok());
+        assert!(validate_path("/home/user/file.txt").is_ok());
+        assert!(validate_path(b"relative/path/file.txt").is_ok());
+        assert!(validate_path(b"/").is_ok());
+        assert!(validate_path(b"single").is_ok());
+
+        let result = validate_path(b"/home/-rf");
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert_eq!(err.index, 1);
+        assert_eq!(
+            err.error,
+            SafeNameError::InvalidByte {
+                index: 0,
+                byte: b'-'
+            }
+        );
+
+        // Empty components are skipped (consecutive slashes)
+        assert!(validate_path(b"/home//user").is_ok());
+    }
+
+    #[test]
+    fn test_sanitize_path() {
+        assert_eq!(sanitize_path(b"/home/user"), b"/home/user");
+        assert_eq!(sanitize_path("/home/user"), b"/home/user");
+
+        let result = sanitize_path(b"/home/-rf");
+        assert!(validate_path(&result).is_ok());
+    }
+
+    #[test]
+    fn test_is_path_safe_various_types() {
+        assert!(is_path_safe("/home/user"));
+        assert!(is_path_safe(b"/home/user"));
+        assert!(is_path_safe(String::from("/home/user")));
+    }
+}

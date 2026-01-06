@@ -1,0 +1,126 @@
+# safename
+
+Filename validation for security hardening based on the proposed Linux
+safename LSM by David A. Wheeler.
+
+## Problem
+
+Unix/Linux filesystems allow almost any bytes in filenames, which creates
+security vulnerabilities:
+
+- **Command injection**: Filenames like `-rf` or `--help` are interpreted
+  as flags
+- **Shell expansion**: `~user`, `$HOME`, `*.txt` expand unexpectedly
+- **Terminal attacks**: Control characters can inject escape sequences
+- **Path traversal**: Backslashes normalize to forward slashes on some systems
+- **Delimiter injection**: Colons in PATH, semicolons in scripts
+
+This library validates and sanitizes filenames to prevent these attacks.
+
+## Usage
+
+```rust
+use safename::{validate, is_safe, sanitize};
+
+// Check if a filename is safe
+assert!(is_safe("normal_file.txt"));
+assert!(!is_safe("-rf"));           // Leading dash
+assert!(!is_safe("file\x00name"));  // Control character
+
+// Get detailed error information
+let result = validate("-rf");
+assert!(result.is_err());
+
+// Sanitize unsafe filenames
+let safe = sanitize("-rf");  // Returns "_rf"
+```
+
+### Path validation
+
+```rust
+use safename::{validate_path, is_path_safe, sanitize_path};
+
+assert!(is_path_safe("/home/user/file.txt"));
+assert!(!is_path_safe("/home/-rf"));  // Component starts with dash
+```
+
+### Custom options
+
+```rust
+use safename::{validate_with_options, ValidateOptions};
+
+let opts = ValidateOptions {
+    max_len: 64,
+    allow_trailing_nul: true,  // For fixed-stride null-padded strings
+};
+
+assert!(validate_with_options(b"file\x00\x00\x00", &opts).is_ok());
+```
+
+## Default Rules
+
+Always blocked:
+
+| Bytes       | Description                                          |
+| ----------- | ---------------------------------------------------- |
+| `0x00-0x1F` | Control characters (NUL, tab, newline, escape, etc.) |
+| `0x7F`      | DEL control character                                |
+| `0xFF`      | Invalid UTF-8 leading byte                           |
+
+Position-dependent:
+
+| Position | Blocked | Reason                             |
+| -------- | ------- | ---------------------------------- |
+| Initial  | `-`     | Interpreted as command-line option |
+| Initial  | `~`     | Shell home directory expansion     |
+| Initial  | space   | Quoting bugs, argument splitting   |
+| Final    | space   | Quoting bugs, argument splitting   |
+
+## Feature Flags
+
+Features are organized into tiers:
+
+### `basic` (default)
+
+Cross-platform safety. Includes:
+
+- `block-colon` - Blocks `:` (PATH injection, /etc/passwd formats)
+- `block-backslash` - Blocks `\` (path traversal via normalization)
+- `require-utf8` - Requires valid UTF-8
+
+### `strict`
+
+Shell safety without breaking common filenames. Includes `basic` plus:
+
+- `block-quotes` - Blocks `"` and `'`
+- `block-chaining` - Blocks `&`, `;`, `|` (for `&&`, `;`, `||`)
+- `block-redirection` - Blocks `|`, `>`, `<`
+- `block-expansion` - Blocks `$`, `%`, `*`, `?`, `` ` ``
+
+### `all`
+
+Maximum restriction. Includes `strict` plus:
+
+- `block-brackets` - Blocks `(`, `)`, `[`, `]`
+
+Note: `block-brackets` may break common filenames like `file (copy).txt`.
+
+### Cargo.toml
+
+```toml
+[dependencies]
+safename = "0.1"                          # basic (default)
+safename = { version = "0.1", features = ["strict"] }
+safename = { version = "0.1", default-features = false }  # minimal
+```
+
+## Reference
+
+Based on David A. Wheeler's essay and proposed Linux LSM:
+
+- [Fixing Unix/Linux Filenames](https://dwheeler.com/essays/fixing-unix-linux-filenames.html)
+- [LWN: Restricting pathnames](https://lwn.net/Articles/686021/)
+
+## License
+
+MIT OR Apache-2.0

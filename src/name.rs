@@ -303,13 +303,15 @@ pub fn sanitize_with_options(filename: impl AsRef<[u8]>, options: &SanitizeOptio
 }
 
 /// Truncates a filename to max_len, optionally preserving the file extension.
+/// Ensures truncation doesn't split multi-byte UTF-8 characters.
 fn truncate_preserving_extension(name: &[u8], max_len: usize, preserve_ext: bool) -> Vec<u8> {
     if name.len() <= max_len {
         return name.to_vec();
     }
 
     if !preserve_ext {
-        return name[..max_len].to_vec();
+        let end = find_utf8_boundary(name, max_len);
+        return name[..end].to_vec();
     }
 
     // Find last '.' for extension
@@ -318,17 +320,57 @@ fn truncate_preserving_extension(name: &[u8], max_len: usize, preserve_ext: bool
         // Only preserve if extension is reasonable (<=10 bytes including dot)
         // and there's actually a basename
         if ext_len <= 10 && dot_pos > 0 {
-            let base_len = max_len.saturating_sub(ext_len);
-            if base_len > 0 {
-                let mut result = name[..base_len].to_vec();
-                result.extend_from_slice(&name[dot_pos..]);
-                return result;
+            let base_max = max_len.saturating_sub(ext_len);
+            if base_max > 0 {
+                let base_len = find_utf8_boundary(name, base_max);
+                if base_len > 0 {
+                    let mut result = name[..base_len].to_vec();
+                    result.extend_from_slice(&name[dot_pos..]);
+                    return result;
+                }
             }
         }
     }
 
-    // Fallback: simple truncation
-    name[..max_len].to_vec()
+    // Fallback: simple truncation with UTF-8 boundary
+    let end = find_utf8_boundary(name, max_len);
+    name[..end].to_vec()
+}
+
+/// Finds the largest valid UTF-8 boundary at or before `max_pos`.
+/// Returns a position that won't split a multi-byte UTF-8 character.
+fn find_utf8_boundary(bytes: &[u8], max_pos: usize) -> usize {
+    let pos = max_pos.min(bytes.len());
+    if pos == 0 {
+        return 0;
+    }
+
+    // Walk back from pos to find a non-continuation byte
+    // UTF-8 continuation bytes are 0x80..=0xBF (10xxxxxx)
+    let mut end = pos;
+    while end > 0 && (bytes[end - 1] & 0xC0) == 0x80 {
+        end -= 1;
+    }
+
+    // Now end points after a non-continuation byte, but we may have
+    // stopped at the start of an incomplete sequence. Check if valid.
+    if end > 0 {
+        // Check if the byte at end-1 starts a sequence that extends past pos
+        let start_byte = bytes[end - 1];
+        let expected_len = match start_byte {
+            0x00..=0x7F => 1,
+            0xC0..=0xDF => 2,
+            0xE0..=0xEF => 3,
+            0xF0..=0xF7 => 4,
+            _ => 1, // Invalid start byte, treat as single
+        };
+        if end - 1 + expected_len > pos {
+            // This character would extend past our limit, exclude it
+            end -= 1;
+        }
+    }
+
+    end
 }
 
 #[cfg(test)]
@@ -598,6 +640,55 @@ mod tests {
         assert_eq!(result.len(), DEFAULT_MAX_LEN);
         assert!(result.ends_with(b".txt"));
         assert!(validate(&result).is_ok());
+    }
+
+    #[test]
+    fn test_truncate_does_not_split_utf8() {
+        let opts = SanitizeOptions {
+            max_len: 10,
+            ..Default::default()
+        };
+
+        // "aaaa你好" = 4 bytes + 3 bytes + 3 bytes = 10 bytes exactly, should fit
+        let input = "aaaa你好";
+        assert_eq!(input.len(), 10);
+        let result = sanitize_with_options(input, &opts);
+        assert_eq!(result.len(), 10);
+        assert!(std::str::from_utf8(&result).is_ok());
+
+        // "aaaaa你好" = 5 bytes + 3 bytes + 3 bytes = 11 bytes, needs truncation
+        // Should truncate to "aaaaa你" (8 bytes) not split the 好 character
+        let input = "aaaaa你好";
+        assert_eq!(input.len(), 11);
+        let result = sanitize_with_options(input, &opts);
+        assert!(
+            std::str::from_utf8(&result).is_ok(),
+            "truncation split a UTF-8 character: {:?}",
+            result
+        );
+        assert!(result.len() <= 10);
+    }
+
+    #[test]
+    fn test_truncate_preserves_extension_without_splitting_utf8() {
+        let opts = SanitizeOptions {
+            max_len: 15,
+            preserve_extension: true,
+            ..Default::default()
+        };
+
+        // "你好你好你.txt" = 12 bytes + 4 bytes = 16 bytes, needs truncation
+        // Should not split a UTF-8 char when making room for extension
+        let input = "你好你好你.txt";
+        assert_eq!(input.len(), 19);
+        let result = sanitize_with_options(input, &opts);
+        assert!(
+            std::str::from_utf8(&result).is_ok(),
+            "truncation split a UTF-8 character: {:?}",
+            result
+        );
+        assert!(result.ends_with(b".txt"));
+        assert!(result.len() <= 15);
     }
 
     #[test]

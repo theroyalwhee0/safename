@@ -1,7 +1,7 @@
 # safename
 
-Filename validation for security hardening based on the proposed Linux
-safename LSM by David A. Wheeler.
+Filename and path validation for security hardening, inspired by David A.
+Wheeler's proposed Linux safename LSM.
 
 ## Problem
 
@@ -131,9 +131,9 @@ safename = { version = "0.1", default-features = false }  # minimal
 safename = { version = "0.1", default-features = false, features = ["require-ascii"] }  # ASCII-only
 ```
 
-## Reference
+## Background
 
-Based on David A. Wheeler's essay and proposed Linux LSM:
+Inspired by David A. Wheeler's work on safe filenames:
 
 - [Fixing Unix/Linux Filenames](https://dwheeler.com/essays/fixing-unix-linux-filenames.html)
 - [LWN: Restricting pathnames](https://lwn.net/Articles/686021/)

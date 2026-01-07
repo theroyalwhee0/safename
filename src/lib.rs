@@ -1,8 +1,8 @@
 //! Filename and path validation for security hardening.
 //!
-//! This library implements validation rules based on the proposed (but never merged)
-//! Linux safename LSM by David A. Wheeler. The goal is to harden systems against attacks that
-//! exploit unusual filenames to trick shell scripts, command-line tools, and applications with
+//! This library provides validation and sanitization rules inspired by David A. Wheeler's
+//! proposed Linux safename LSM. The goal is to harden systems against attacks that exploit
+//! unusual filenames to trick shell scripts, command-line tools, and applications with
 //! imperfect input handling.
 //!
 //! # API Overview
@@ -40,8 +40,8 @@
 //!
 //! - **`medium`**: Shell safety (includes `low`)
 //!   - `block-quotes`: Blocks `"` and `'`
-//!   - `block-chaining`: Blocks `&`, `;`, `|`
-//!   - `block-redirection`: Blocks `>`, `<`
+//!   - `block-chaining`: Blocks `&`, `;`, `|` (for `&&`, `;`, `||`)
+//!   - `block-redirection`: Blocks `|`, `>`, `<`
 //!   - `block-expansion`: Blocks `$`, `%`, `*`, `?`, `` ` ``
 //!
 //! - **`high`**: Maximum restriction (includes `medium`)

@@ -6,8 +6,13 @@
 !.markdownlintrc
 !Cargo.lock
 !Cargo.toml
+!CHANGELOG.md
 !CLAUDE.md
+!CODE_OF_CONDUCT.md
+!CONTRIBUTING.md
+!LICENSE.txt
 !README.md
+!SECURITY.md
 !clippy.toml
 
 # Whitelist source files.

@@ -4,13 +4,13 @@ version = "0.1.0"
 authors = ["Adam Mill <hismajesty@theroyalwhee.com>"]
 edition = "2024"
 rust-version = "1.89.0"
-description = "Filename validation for security hardening based on the proposed Linux safename LSM"
+description = "Filename and path validation for security hardening"
 keywords = ["filename", "security", "validation", "path", "sanitization"]
 categories = ["filesystem"]
 
 [features]
 default = ["low", "require-utf8"]
-# Cross-platform safety: blocks colon, backslash, and requires UTF-8
+# Cross-platform safety: blocks colon and backslash
 low = ["block-colon", "block-backslash"]
 # Shell safety: blocks shell metacharacters without breaking common filenames
 medium = ["low", "block-quotes", "block-chaining", "block-redirection", "block-expansion"]

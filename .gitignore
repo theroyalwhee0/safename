@@ -4,7 +4,6 @@
 # Whitelist project files.
 !.gitignore
 !.markdownlintrc
-!.precommit.toml
 !Cargo.lock
 !Cargo.toml
 !CLAUDE.md

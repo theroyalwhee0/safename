@@ -12,12 +12,21 @@ Rust library for filename and path validation/sanitization based on David A. Whe
 
 ```text
 src/
-├── lib.rs          # Re-exports public API
-├── constants.rs    # DEFAULT_MAX_FILE_LEN (255), DEFAULT_MAX_PATH_LEN (4096), replacement chars
-├── error.rs        # SafeNameError, PathError
-├── lookup.rs       # [bool; 256] lookup tables: BLOCKED_ALWAYS, BLOCKED_INITIAL, BLOCKED_FINAL
-├── name.rs         # File validation/sanitization: validate_file(), sanitize_file(), is_file_safe()
-└── path.rs         # Path validation/sanitization: validate_path(), sanitize_path(), is_path_safe()
+├── lib.rs              # Re-exports public API
+├── constants.rs        # DEFAULT_MAX_FILE_LEN (255), DEFAULT_MAX_PATH_LEN (4096), replacement chars
+├── lookup.rs           # [bool; 256] lookup tables: BLOCKED_ALWAYS, BLOCKED_INITIAL, BLOCKED_FINAL
+├── error/
+│   ├── mod.rs          # Re-exports error types
+│   ├── safename_error.rs  # SafeNameError enum
+│   └── path_error.rs   # PathError struct
+├── name/
+│   ├── mod.rs          # Re-exports name validation/sanitization
+│   ├── validation.rs   # FileValidationOptions, validate_file(), is_file_safe()
+│   └── sanitization.rs # FileSanitizationOptions, sanitize_file()
+└── path/
+    ├── mod.rs          # Re-exports path validation/sanitization
+    ├── validation.rs   # PathValidationOptions, validate_path(), is_path_safe()
+    └── sanitization.rs # PathSanitizationOptions, sanitize_path()
 ```
 
 ## Key Design Decisions
@@ -56,6 +65,23 @@ Default features (both enabled):
 Standalone feature:
 
 - `require-ascii`: Blocks bytes >= 0x80 (mutually exclusive with `require-utf8`)
+
+## Code Organization
+
+### One Item Per File
+
+- Place one public item (struct, enum, or trait) per file
+- File names should match the item name (e.g., `Entry` in `entry.rs`)
+- Each file contains the item and all its implementations
+- Type aliases are exempt and can be grouped logically
+- When violating this guideline, include a comment explaining why
+
+### mod.rs as Table of Contents
+
+`mod.rs` files should **only** contain module declarations and re-exports.
+
+- All implementation code (structs, enums, functions, impls, tests) must be in separate files
+- `mod.rs` serves as the module's table of contents
 
 ## Code Standards
 

@@ -66,11 +66,15 @@ pub const BLOCKED_ALWAYS: [bool; 256] = {
         // 0x3B: Semicolon - prevents shell command chaining
         bytes[b';' as usize] = true;
         // 0x7C: Pipe - prevents shell command chaining (||)
+        // Note: Also blocked in block-redirection for stdout piping (|).
+        // Both features block pipe, but for different shell behaviors.
         bytes[b'|' as usize] = true;
     }
     #[cfg(feature = "block-redirection")]
     {
-        // 0x7C: Pipe - redirects stdout to another process
+        // 0x7C: Pipe - redirects stdout to another process (|)
+        // Note: Also blocked in block-chaining for logical OR (||).
+        // Both features block pipe, but for different shell behaviors.
         bytes[b'|' as usize] = true;
         // 0x3E: Greater-than - redirects stdout to file
         bytes[b'>' as usize] = true;

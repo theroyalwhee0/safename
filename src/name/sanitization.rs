@@ -37,7 +37,7 @@ impl FileSanitizationOptions<'_> {
 /// Sanitizes a filename by replacing invalid bytes with underscore.
 ///
 /// Accepts any type that can be referenced as bytes: `&[u8]`, `&str`, `String`,
-/// `Vec<u8>`, etc.
+/// `Vec<u8>`, etc. Empty input returns `Ok(replacement)` (default: `_`).
 ///
 /// # Errors
 ///
@@ -57,6 +57,9 @@ impl FileSanitizationOptions<'_> {
 ///
 /// // Valid filenames unchanged
 /// assert_eq!(sanitize_file(b"normal.txt").unwrap(), b"normal.txt");
+///
+/// // Empty input becomes replacement character
+/// assert_eq!(sanitize_file(b"").unwrap(), b"_");
 /// ```
 pub fn sanitize_file(filename: impl AsRef<[u8]>) -> SafeNameResult<Vec<u8>> {
     sanitize_file_with_options(filename, &FileSanitizationOptions::default())

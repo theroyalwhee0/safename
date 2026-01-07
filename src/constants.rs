@@ -1,6 +1,6 @@
 //! Constants for safename validation and sanitization.
 
-// See loopup.rs for the constant byte lookup tables.
+// See lookup.rs for the constant byte lookup tables.
 
 /// Unicode replacement character (U+FFFD) encoded as UTF-8.
 pub const REPLACEMENT_CHAR: &[u8] = &[0xEF, 0xBF, 0xBD];

@@ -101,6 +101,11 @@ pub const BLOCKED_ALWAYS: [bool; 256] = {
         // 0x5D: Close bracket - glob character class
         bytes[b']' as usize] = true;
     }
+    #[cfg(feature = "block-space")]
+    {
+        // 0x20: Space - blocks spaces everywhere, not just leading/trailing
+        bytes[b' ' as usize] = true;
+    }
     bytes
 };
 

@@ -45,6 +45,7 @@
 //!
 //! - **`high`**: Maximum restriction (includes `medium`)
 //!   - `block-brackets`: Blocks `(`, `)`, `[`, `]`
+//!   - `block-space`: Blocks spaces everywhere (not just leading/trailing)
 //!
 //! - **`require-ascii`**: ASCII-only (bytes 0x00-0x7F), mutually exclusive with `require-utf8`
 //!

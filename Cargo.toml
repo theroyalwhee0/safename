@@ -14,8 +14,8 @@ default = ["low"]
 low = ["block-colon", "block-backslash", "require-utf8"]
 # Shell safety: blocks shell metacharacters without breaking common filenames
 medium = ["low", "block-quotes", "block-chaining", "block-redirection", "block-expansion"]
-# Maximum restriction: includes brackets which may break filenames like "file (copy).txt"
-high = ["medium", "block-brackets"]
+# Maximum restriction: includes brackets and spaces which may break common filenames
+high = ["medium", "block-brackets", "block-space"]
 # Block colon (:) to prevent injection in PATH, LD_LIBRARY_PATH, /etc/passwd-style formats
 block-colon = []
 # Block backslash (\) to prevent path traversal via cross-platform normalization
@@ -30,6 +30,8 @@ block-redirection = []
 block-expansion = []
 # Block brackets and parentheses ([], ()) - subshells and glob classes
 block-brackets = []
+# Block spaces everywhere (not just leading/trailing)
+block-space = []
 # Require valid UTF-8 filenames
 require-utf8 = []
 # Require ASCII-only filenames (bytes 0x00-0x7F)

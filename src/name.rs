@@ -531,7 +531,10 @@ mod tests {
                 byte: b' '
             })
         );
+        #[cfg(not(feature = "block-space"))]
         assert!(is_file_safe("file name"));
+        #[cfg(feature = "block-space")]
+        assert!(!is_file_safe("file name"));
     }
 
     #[test]

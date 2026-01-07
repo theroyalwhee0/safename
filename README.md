@@ -105,8 +105,9 @@ Shell safety without breaking common filenames. Includes `low` plus:
 Maximum restriction. Includes `medium` plus:
 
 - `block-brackets` - Blocks `(`, `)`, `[`, `]`
+- `block-space` - Blocks spaces everywhere (not just leading/trailing)
 
-Note: `block-brackets` may break common filenames like `file (copy).txt`.
+Note: These features may break common filenames like `file (copy).txt` or `my document.pdf`.
 
 ### Cargo.toml
 

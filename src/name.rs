@@ -1,5 +1,12 @@
 //! Filename validation and sanitization.
 
+// Compile-time check: require-ascii and require-utf8 are mutually exclusive
+#[cfg(all(feature = "require-ascii", feature = "require-utf8"))]
+compile_error!(
+    "Features `require-ascii` and `require-utf8` are mutually exclusive. \
+     ASCII is a subset of UTF-8, so use only one."
+);
+
 use crate::constants::{DEFAULT_MAX_FILE_LEN, REPLACEMENT_CHAR, REPLACEMENT_UNDERSCORE};
 use crate::error::{SafeNameError, SafeNameResult};
 use crate::lookup::{BLOCKED_ALWAYS, BLOCKED_FINAL, BLOCKED_INITIAL};
@@ -110,6 +117,11 @@ pub fn validate_file_with_options(
             });
         }
 
+        #[cfg(feature = "require-ascii")]
+        if byte >= 0x80 {
+            return Err(SafeNameError::InvalidByte { index: 0, byte });
+        }
+
         return Ok(());
     }
 
@@ -122,6 +134,11 @@ pub fn validate_file_with_options(
             || (idx == last_idx && BLOCKED_FINAL[byte_index]);
 
         if is_blocked {
+            return Err(SafeNameError::InvalidByte { index: idx, byte });
+        }
+
+        #[cfg(feature = "require-ascii")]
+        if byte >= 0x80 {
             return Err(SafeNameError::InvalidByte { index: idx, byte });
         }
     }
@@ -272,6 +289,10 @@ pub fn sanitize_file_with_options(
             || (idx == 0 && BLOCKED_INITIAL[byte_index])
             || (idx == last_idx && BLOCKED_FINAL[byte_index]);
 
+        // Check for non-ASCII bytes if required
+        #[cfg(feature = "require-ascii")]
+        let is_blocked = is_blocked || byte >= 0x80;
+
         if is_blocked {
             result.extend_from_slice(options.replacement);
         } else {
@@ -375,6 +396,7 @@ mod tests {
         assert!(is_file_safe("image-001.png"));
         assert!(is_file_safe("CamelCase"));
         assert!(is_file_safe("file.with.dots"));
+        #[cfg(not(feature = "require-ascii"))]
         assert!(is_file_safe("unicode_αβγ.txt"));
         assert!(is_file_safe(".hidden"));
         assert!(is_file_safe("..dotdot"));
@@ -584,6 +606,49 @@ mod tests {
     fn test_sanitize_invalid_utf8_uses_custom_replacement() {
         let result = sanitize_file(b"file\x80name").unwrap();
         assert_eq!(result, b"file_name");
+
+        let opts = SanitizationOptions {
+            replacement: b"X",
+            ..Default::default()
+        };
+        let result = sanitize_file_with_options(b"file\x80name", &opts).unwrap();
+        assert_eq!(result, b"fileXname");
+    }
+
+    #[test]
+    #[cfg(feature = "require-ascii")]
+    fn test_non_ascii_rejected() {
+        // High bytes (>= 0x80) are rejected
+        assert_eq!(
+            validate_file(b"file\x80name"),
+            Err(SafeNameError::InvalidByte {
+                index: 4,
+                byte: 0x80
+            })
+        );
+        assert_eq!(
+            validate_file(b"\xFFstart"),
+            Err(SafeNameError::InvalidByte {
+                index: 0,
+                byte: 0xFF
+            })
+        );
+        // Valid UTF-8 non-ASCII is also rejected
+        assert!(!is_file_safe("unicode_αβγ.txt"));
+        // Pure ASCII is fine
+        assert!(is_file_safe("ascii_only.txt"));
+    }
+
+    #[test]
+    #[cfg(feature = "require-ascii")]
+    fn test_sanitize_non_ascii() {
+        // Non-ASCII bytes are replaced
+        let result = sanitize_file(b"file\x80name").unwrap();
+        assert_eq!(result, b"file_name");
+
+        // UTF-8 encoded non-ASCII (α = 0xCE 0xB1) gets each byte replaced
+        let result = sanitize_file("fileαname".as_bytes()).unwrap();
+        assert_eq!(result, b"file__name"); // α is 2 bytes
 
         let opts = SanitizationOptions {
             replacement: b"X",

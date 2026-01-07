@@ -23,7 +23,10 @@
 //! - `block-backslash`: Blocks backslash (`\`) to prevent path traversal via cross-platform
 //!   normalization (where `foo\bar` might become `foo/bar`)
 //! - `require-utf8`: Requires filenames to be valid UTF-8
+//! - `require-ascii`: Requires filenames to be ASCII-only (bytes 0x00-0x7F)
 //! - `strict`: Enables all additional restrictions
+//!
+//! **Note**: `require-utf8` and `require-ascii` are mutually exclusive (compile-time error if both enabled).
 //!
 //! # Example
 //!

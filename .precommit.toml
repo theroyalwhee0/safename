@@ -1,0 +1,10 @@
+# Pre-commit hook configuration
+# See: https://github.com/adam/.account-profile/tooling/git/hooks/README.md
+
+[cargo-test]
+# Feature sets to test instead of --all-features
+# This project has mutually exclusive features: require-utf8 (default) and require-ascii
+feature-sets = [
+    "",                                              # default features (includes require-utf8)
+    "--no-default-features --features require-ascii" # alternative: ASCII-only validation
+]

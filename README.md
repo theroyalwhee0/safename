@@ -85,6 +85,12 @@ Cross-platform safety. Includes:
 - `block-backslash` - Blocks `\` (path traversal via normalization)
 - `require-utf8` - Requires valid UTF-8
 
+### `require-ascii`
+
+Alternative to `require-utf8` for ASCII-only environments. Blocks all bytes >= 0x80.
+
+**Note**: `require-utf8` and `require-ascii` are mutually exclusive (compile error if both enabled).
+
 ### `strict`
 
 Shell safety without breaking common filenames. Includes `basic` plus:
@@ -109,6 +115,7 @@ Note: `block-brackets` may break common filenames like `file (copy).txt`.
 safename = "0.1"                          # basic (default)
 safename = { version = "0.1", features = ["strict"] }
 safename = { version = "0.1", default-features = false }  # minimal
+safename = { version = "0.1", default-features = false, features = ["require-ascii"] }  # ASCII-only
 ```
 
 ## Reference

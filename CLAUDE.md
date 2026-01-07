@@ -48,6 +48,10 @@ Feature-gated (in `basic` default):
 - `block-backslash`: `\` for cross-platform path issues
 - `require-utf8`: Invalid UTF-8 sequences
 
+Standalone feature:
+
+- `require-ascii`: Blocks bytes >= 0x80 (mutually exclusive with `require-utf8`)
+
 ## Code Standards
 
 ### Documentation

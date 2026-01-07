@@ -32,6 +32,8 @@ block-expansion = []
 block-brackets = []
 # Require valid UTF-8 filenames
 require-utf8 = []
+# Require ASCII-only filenames (bytes 0x00-0x7F)
+require-ascii = []
 
 [dependencies]
 thiserror = "2.0.17"

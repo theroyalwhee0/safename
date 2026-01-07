@@ -20,7 +20,7 @@ This library validates and sanitizes filenames to prevent these attacks.
 ## Usage
 
 ```rust
-use safename::{validate_file, is_file_safe, sanitize_file};
+use safename::{validate_file, is_file_safe, sanitize_file, SafeNameError};
 
 // Check if a filename is safe
 assert!(is_file_safe("normal_file.txt"));
@@ -28,8 +28,16 @@ assert!(!is_file_safe("-rf"));           // Leading dash
 assert!(!is_file_safe("file\x00name"));  // Control character
 
 // Get detailed error information
-let result = validate_file("-rf");
-assert!(result.is_err());
+match validate_file("-rf") {
+    Ok(()) => println!("Valid"),
+    Err(SafeNameError::InvalidByte { index, byte }) => {
+        println!("Invalid byte 0x{:02X} at index {}", byte, index);
+        // Prints: Invalid byte 0x2D at index 0
+    }
+    Err(SafeNameError::InvalidLength { len, max }) => {
+        println!("Length {} exceeds max {}", len, max);
+    }
+}
 
 // Sanitize unsafe filenames (returns Result)
 let safe = sanitize_file("-rf").unwrap();  // Returns b"_rf"

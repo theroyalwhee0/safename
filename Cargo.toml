@@ -7,6 +7,18 @@ rust-version = "1.89.0"
 description = "Filename and path validation for security hardening"
 keywords = ["filename", "security", "validation", "path", "sanitization"]
 categories = ["filesystem"]
+license = "Apache-2.0"
+repository = "https://github.com/theroyalwhee0/safename"
+homepage = "https://github.com/theroyalwhee0/safename"
+documentation = "https://docs.rs/safename"
+exclude = [
+    "CLAUDE.md",
+    "CODE_OF_CONDUCT.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    ".markdownlintrc",
+    "clippy.toml",
+]
 
 [features]
 default = ["low", "require-utf8"]

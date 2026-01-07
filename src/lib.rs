@@ -85,7 +85,7 @@ pub use error::{PathError, PathResult, SafeNameError, SafeNameResult};
 
 // Re-export name validation and sanitization
 pub use name::{
-    SanitizationOptions, ValidationOptions, is_file_safe, sanitize_file,
+    FileSanitizationOptions, FileValidationOptions, is_file_safe, sanitize_file,
     sanitize_file_with_options, validate_file, validate_file_with_options,
 };
 

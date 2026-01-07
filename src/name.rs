@@ -13,7 +13,7 @@ use crate::lookup::{BLOCKED_ALWAYS, BLOCKED_FINAL, BLOCKED_INITIAL};
 
 /// Configuration for filename validation.
 #[derive(Debug, Clone)]
-pub struct ValidationOptions {
+pub struct FileValidationOptions {
     /// Maximum filename length (default: 255)
     pub max_len: usize,
     /// Allow trailing NUL bytes (default: false)
@@ -28,7 +28,7 @@ pub struct ValidationOptions {
     pub allow_trailing_nul: bool,
 }
 
-impl Default for ValidationOptions {
+impl Default for FileValidationOptions {
     fn default() -> Self {
         Self {
             max_len: DEFAULT_MAX_FILE_LEN,
@@ -62,7 +62,7 @@ impl Default for ValidationOptions {
 /// assert_eq!(validate_file(b"-rf"), Err(SafeNameError::InvalidByte { index: 0, byte: b'-' }));
 /// ```
 pub fn validate_file(filename: impl AsRef<[u8]>) -> SafeNameResult<()> {
-    validate_file_with_options(filename, &ValidationOptions::default())
+    validate_file_with_options(filename, &FileValidationOptions::default())
 }
 
 /// Validates a filename component with custom options.
@@ -74,7 +74,7 @@ pub fn validate_file(filename: impl AsRef<[u8]>) -> SafeNameResult<()> {
 /// - [`InvalidByte`](SafeNameError::InvalidByte) if contains a blocked byte
 pub fn validate_file_with_options(
     filename: impl AsRef<[u8]>,
-    options: &ValidationOptions,
+    options: &FileValidationOptions,
 ) -> SafeNameResult<()> {
     let original = filename.as_ref();
 
@@ -182,14 +182,14 @@ pub fn is_file_safe(filename: impl AsRef<[u8]>) -> bool {
 
 /// Configuration for filename sanitization.
 #[derive(Debug, Clone)]
-pub struct SanitizationOptions<'a> {
+pub struct FileSanitizationOptions<'a> {
     /// Replacement bytes for invalid characters (default: `_`)
     pub replacement: &'a [u8],
     /// Maximum filename length (default: 255)
     pub max_len: usize,
 }
 
-impl Default for SanitizationOptions<'_> {
+impl Default for FileSanitizationOptions<'_> {
     fn default() -> Self {
         Self {
             replacement: REPLACEMENT_UNDERSCORE,
@@ -198,7 +198,7 @@ impl Default for SanitizationOptions<'_> {
     }
 }
 
-impl SanitizationOptions<'_> {
+impl FileSanitizationOptions<'_> {
     /// Create options using Unicode replacement character (U+FFFD).
     pub fn with_replacement_char() -> Self {
         Self {
@@ -233,7 +233,7 @@ impl SanitizationOptions<'_> {
 /// assert_eq!(sanitize_file(b"normal.txt").unwrap(), b"normal.txt");
 /// ```
 pub fn sanitize_file(filename: impl AsRef<[u8]>) -> SafeNameResult<Vec<u8>> {
-    sanitize_file_with_options(filename, &SanitizationOptions::default())
+    sanitize_file_with_options(filename, &FileSanitizationOptions::default())
 }
 
 /// Sanitizes a filename with custom options.
@@ -245,9 +245,9 @@ pub fn sanitize_file(filename: impl AsRef<[u8]>) -> SafeNameResult<Vec<u8>> {
 /// # Example
 ///
 /// ```
-/// use safename::{sanitize_file_with_options, SanitizationOptions, REPLACEMENT_CHAR};
+/// use safename::{sanitize_file_with_options, FileSanitizationOptions, REPLACEMENT_CHAR};
 ///
-/// let opts = SanitizationOptions {
+/// let opts = FileSanitizationOptions {
 ///     replacement: REPLACEMENT_CHAR,
 ///     ..Default::default()
 /// };
@@ -257,7 +257,7 @@ pub fn sanitize_file(filename: impl AsRef<[u8]>) -> SafeNameResult<Vec<u8>> {
 /// assert_eq!(sanitize_file_with_options("-rf", &opts).unwrap(), b"\xEF\xBF\xBDrf");
 ///
 /// // Or use any custom replacement
-/// let opts = SanitizationOptions {
+/// let opts = FileSanitizationOptions {
 ///     replacement: b"X",
 ///     ..Default::default()
 /// };
@@ -265,7 +265,7 @@ pub fn sanitize_file(filename: impl AsRef<[u8]>) -> SafeNameResult<Vec<u8>> {
 /// ```
 pub fn sanitize_file_with_options(
     filename: impl AsRef<[u8]>,
-    options: &SanitizationOptions<'_>,
+    options: &FileSanitizationOptions<'_>,
 ) -> SafeNameResult<Vec<u8>> {
     let filename = filename.as_ref();
 
@@ -607,7 +607,7 @@ mod tests {
         let result = sanitize_file(b"file\x80name").unwrap();
         assert_eq!(result, b"file_name");
 
-        let opts = SanitizationOptions {
+        let opts = FileSanitizationOptions {
             replacement: b"X",
             ..Default::default()
         };
@@ -650,7 +650,7 @@ mod tests {
         let result = sanitize_file("fileαname".as_bytes()).unwrap();
         assert_eq!(result, b"file__name"); // α is 2 bytes
 
-        let opts = SanitizationOptions {
+        let opts = FileSanitizationOptions {
             replacement: b"X",
             ..Default::default()
         };
@@ -717,7 +717,7 @@ mod tests {
 
     #[test]
     fn test_sanitize_with_replacement_char() {
-        let opts = SanitizationOptions::with_replacement_char();
+        let opts = FileSanitizationOptions::with_replacement_char();
         assert_eq!(
             sanitize_file_with_options(b"-rf", &opts).unwrap(),
             b"\xEF\xBF\xBDrf"
@@ -789,7 +789,7 @@ mod tests {
 
     #[test]
     fn test_trailing_nul_enabled() {
-        let opts = ValidationOptions {
+        let opts = FileValidationOptions {
             allow_trailing_nul: true,
             ..Default::default()
         };
@@ -805,7 +805,7 @@ mod tests {
 
     #[test]
     fn test_trailing_nul_embedded_nul_still_blocked() {
-        let opts = ValidationOptions {
+        let opts = FileValidationOptions {
             allow_trailing_nul: true,
             ..Default::default()
         };
@@ -822,7 +822,7 @@ mod tests {
 
     #[test]
     fn test_trailing_nul_empty_effective_name() {
-        let opts = ValidationOptions {
+        let opts = FileValidationOptions {
             allow_trailing_nul: true,
             ..Default::default()
         };
@@ -840,7 +840,7 @@ mod tests {
 
     #[test]
     fn test_trailing_nul_length_check() {
-        let opts = ValidationOptions {
+        let opts = FileValidationOptions {
             max_len: 5,
             allow_trailing_nul: true,
         };
@@ -857,7 +857,7 @@ mod tests {
 
     #[test]
     fn test_trailing_nul_validation_still_applies() {
-        let opts = ValidationOptions {
+        let opts = FileValidationOptions {
             allow_trailing_nul: true,
             ..Default::default()
         };

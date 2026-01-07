@@ -26,14 +26,15 @@
 use crate::constants::DEFAULT_MAX_PATH_LEN;
 use crate::error::{PathError, PathResult, SafeNameError};
 use crate::name::{
-    SanitizationOptions, ValidationOptions, sanitize_file_with_options, validate_file_with_options,
+    FileSanitizationOptions, FileValidationOptions, sanitize_file_with_options,
+    validate_file_with_options,
 };
 
 /// Configuration for path validation.
 #[derive(Debug, Clone)]
 pub struct PathValidationOptions {
     /// Options for validating each path component (filename)
-    pub file_options: ValidationOptions,
+    pub file_options: FileValidationOptions,
     /// Maximum total path length (default: 4096)
     pub max_path_len: usize,
 }
@@ -41,7 +42,7 @@ pub struct PathValidationOptions {
 impl Default for PathValidationOptions {
     fn default() -> Self {
         Self {
-            file_options: ValidationOptions::default(),
+            file_options: FileValidationOptions::default(),
             max_path_len: DEFAULT_MAX_PATH_LEN,
         }
     }
@@ -51,7 +52,7 @@ impl Default for PathValidationOptions {
 #[derive(Debug, Clone)]
 pub struct PathSanitizationOptions<'a> {
     /// Options for sanitizing each path component (filename)
-    pub file_options: SanitizationOptions<'a>,
+    pub file_options: FileSanitizationOptions<'a>,
     /// Maximum total path length (default: 4096)
     pub max_path_len: usize,
 }
@@ -59,7 +60,7 @@ pub struct PathSanitizationOptions<'a> {
 impl Default for PathSanitizationOptions<'_> {
     fn default() -> Self {
         Self {
-            file_options: SanitizationOptions::default(),
+            file_options: FileSanitizationOptions::default(),
             max_path_len: DEFAULT_MAX_PATH_LEN,
         }
     }
@@ -358,9 +359,9 @@ mod tests {
         // Create a path that's under the limit but will exceed it after sanitization
         // Using Unicode replacement char (3 bytes) makes each bad byte expand
         use crate::REPLACEMENT_CHAR;
-        use crate::name::SanitizationOptions;
+        use crate::name::FileSanitizationOptions;
 
-        let file_opts = SanitizationOptions {
+        let file_opts = FileSanitizationOptions {
             replacement: REPLACEMENT_CHAR,
             ..Default::default()
         };

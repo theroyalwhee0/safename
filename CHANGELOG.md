@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2025-01-07
+
 ### Added
 
 - Filename validation with `validate_file()` and `is_file_safe()`
@@ -21,4 +23,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `high`: Maximum restriction including brackets and spaces
 - `require-utf8` (default) and `require-ascii` encoding validation
 
-[Unreleased]: https://github.com/theroyalwhee0/safename/compare/main...HEAD
+[Unreleased]: https://github.com/theroyalwhee0/safename/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/theroyalwhee0/safename/releases/tag/v0.1.0

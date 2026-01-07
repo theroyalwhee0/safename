@@ -1,7 +1,8 @@
 # safename - Project Context for Claude
 
 This file is authored and maintained by Claude (Anthropic's AI assistant) to
-provide context for future Claude sessions working on this project.
+provide context for future Claude sessions working on this project. Claude
+should update this file when project conventions or architecture change.
 
 ## Project Overview
 
@@ -24,7 +25,7 @@ src/
 - **Byte-oriented**: Works with `&[u8]` via `impl AsRef<[u8]>` to handle non-UTF8 filenames
 - **O(1) lookup**: Uses `[bool; 256]` arrays for constant-time byte classification
 - **Position-aware**: Different rules for initial (`-`, `~`, space), final (space), and all positions
-- **Feature flags**: Tiered restrictions (basic → strict → all) via Cargo features
+- **Feature flags**: Tiered restrictions (low → medium → high) via Cargo features
 - **No truncation**: Sanitize returns `Result` and errors if result exceeds max length
 - **No canonicalization**: Path validation splits on `/` but doesn't resolve `..` or symlinks
 - **Error Propagation**: Use `Result` types with descriptive errors
@@ -42,10 +43,14 @@ Position-dependent:
 - Initial: `-` (option injection), `~` (home expansion), space
 - Final: space
 
-Feature-gated (in `basic` default):
+Feature-gated (in `low` tier):
 
 - `block-colon`: `:` for PATH injection
 - `block-backslash`: `\` for cross-platform path issues
+
+Default features (both enabled):
+
+- `low`: Cross-platform safety tier
 - `require-utf8`: Invalid UTF-8 sequences
 
 Standalone feature:
@@ -98,6 +103,31 @@ let is_valid = {
 - **IMPORTANT**: Never add dependencies without giving user a chance to review them BEFORE adding
 - Always pin exact versions (e.g., `"2.0.17"` not `"2"`)
 
+## Issue Workflow
+
+**IMPORTANT**: Always use `focus-issue` to start work on GitHub issues.
+Do NOT use `gh issue` directly.
+
+```bash
+focus-issue <issue-number>
+```
+
+This command:
+
+1. Assigns the issue to you (if not already assigned)
+2. Creates or switches to an issue branch (e.g., `2-add-block-newline`)
+3. Fetches issue content to `.focus/Issue.md` for easy reference
+
+The `.focus/` directory is gitignored and contains local working context
+for the current issue.
+
+After completing work:
+
+0. Pause and let your coworker review the git diffs.
+1. Commit changes to the issue branch
+2. Push and create a PR via `gh pr create`
+3. After merge, switch back to main: `git checkout main && git pull`
+
 ## Git Configuration
 
 **No Force Push or Amend**: Repository rules prevent force-pushing.
@@ -106,16 +136,21 @@ let is_valid = {
 - **NEVER use `git commit --amend` on commits that have been pushed**
 - If you need to fix a pushed commit, create a NEW commit instead
 
+**Whitelist .gitignore**: This project uses a whitelist approach. New file
+types must be explicitly added to `.gitignore` with specific extensions.
+
 ## Development Workflow
 
 ```bash
 cargo build              # Build
-cargo test               # Test
-cargo test --all-features     # Test with all features
-cargo test --no-default-features  # Test minimal build
+cargo nextest run        # Test (preferred)
+cargo test               # Test (alternative)
 cargo clippy             # Lint
 cargo fmt                # Format
 ```
+
+Note: Pre-commit hooks handle coverage via `.precommit.toml` feature sets
+since `--all-features` fails with mutually exclusive features.
 
 ## Common Patterns
 
@@ -130,7 +165,7 @@ validate_file(name)?;
 let safe = sanitize_file(name)?;
 
 // Fixed-stride null-padded strings (memory-mapped files)
-let opts = ValidationOptions {
+let opts = FileValidationOptions {
     allow_trailing_nul: true,
     ..Default::default()
 };

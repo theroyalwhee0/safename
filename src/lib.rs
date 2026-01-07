@@ -35,7 +35,8 @@
 //! - **`low`** (default): Cross-platform safety
 //!   - `block-colon`: Blocks `:` (PATH injection)
 //!   - `block-backslash`: Blocks `\` (path traversal via normalization)
-//!   - `require-utf8`: Requires valid UTF-8
+//!
+//! - **`require-utf8`** (default): Requires valid UTF-8 encoding
 //!
 //! - **`medium`**: Shell safety (includes `low`)
 //!   - `block-quotes`: Blocks `"` and `'`

@@ -83,7 +83,10 @@ Cross-platform safety. Includes:
 
 - `block-colon` - Blocks `:` (PATH injection, /etc/passwd formats)
 - `block-backslash` - Blocks `\` (path traversal via normalization)
-- `require-utf8` - Requires valid UTF-8
+
+### `require-utf8` (default)
+
+Requires valid UTF-8 encoding. Enabled by default alongside `low`.
 
 ### `require-ascii`
 

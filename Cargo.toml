@@ -9,9 +9,9 @@ keywords = ["filename", "security", "validation", "path", "sanitization"]
 categories = ["filesystem"]
 
 [features]
-default = ["low"]
+default = ["low", "require-utf8"]
 # Cross-platform safety: blocks colon, backslash, and requires UTF-8
-low = ["block-colon", "block-backslash", "require-utf8"]
+low = ["block-colon", "block-backslash"]
 # Shell safety: blocks shell metacharacters without breaking common filenames
 medium = ["low", "block-quotes", "block-chaining", "block-redirection", "block-expansion"]
 # Maximum restriction: includes brackets and spaces which may break common filenames
@@ -39,6 +39,9 @@ require-ascii = []
 
 [dependencies]
 thiserror = "2.0.17"
+
+[dev-dependencies]
+proptest = "1.9.0"
 
 [lints.rust]
 unsafe_code = "deny"

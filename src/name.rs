@@ -968,3 +968,191 @@ mod tests {
         assert_eq!(result, b"file__name");
     }
 }
+
+#[cfg(test)]
+mod proptests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        /// Any sanitized output must pass validation
+        #[test]
+        fn sanitized_output_is_always_valid(input in prop::collection::vec(any::<u8>(), 0..256)) {
+            if let Ok(sanitized) = sanitize_file(&input) {
+                prop_assert!(
+                    validate_file(&sanitized).is_ok(),
+                    "sanitize_file({:?}) = {:?} failed validation",
+                    input, sanitized
+                );
+            }
+        }
+
+        /// Valid filenames should remain unchanged after sanitization
+        #[test]
+        fn valid_filenames_unchanged(input in "[a-zA-Z0-9._][a-zA-Z0-9._-]{0,50}") {
+            let bytes = input.as_bytes();
+            if validate_file(bytes).is_ok() {
+                let sanitized = sanitize_file(bytes).unwrap();
+                prop_assert_eq!(
+                    sanitized.as_slice(), bytes,
+                    "Valid filename was modified by sanitization"
+                );
+            }
+        }
+
+        /// Control characters (0x00-0x1F, 0x7F) are always blocked
+        #[test]
+        fn control_chars_always_blocked(
+            prefix in "[a-z]{1,5}",
+            ctrl in 0u8..=0x1F,
+            suffix in "[a-z]{1,5}"
+        ) {
+            let mut input = prefix.into_bytes();
+            input.push(ctrl);
+            input.extend_from_slice(suffix.as_bytes());
+
+            let result = validate_file(&input);
+            prop_assert!(result.is_err(), "Control char 0x{:02X} was not blocked", ctrl);
+        }
+
+        /// DEL (0x7F) is always blocked
+        #[test]
+        fn del_always_blocked(
+            prefix in "[a-z]{1,5}",
+            suffix in "[a-z]{1,5}"
+        ) {
+            let mut input = prefix.into_bytes();
+            input.push(0x7F);
+            input.extend_from_slice(suffix.as_bytes());
+
+            let result = validate_file(&input);
+            prop_assert!(result.is_err(), "DEL (0x7F) was not blocked");
+        }
+
+        /// 0xFF is always blocked
+        #[test]
+        fn byte_ff_always_blocked(
+            prefix in "[a-z]{1,5}",
+            suffix in "[a-z]{1,5}"
+        ) {
+            let mut input = prefix.into_bytes();
+            input.push(0xFF);
+            input.extend_from_slice(suffix.as_bytes());
+
+            let result = validate_file(&input);
+            prop_assert!(result.is_err(), "0xFF was not blocked");
+        }
+
+        /// Forward slash is always blocked (path separator)
+        #[test]
+        fn slash_always_blocked(
+            prefix in "[a-z]{1,5}",
+            suffix in "[a-z]{1,5}"
+        ) {
+            let mut input = prefix.into_bytes();
+            input.push(b'/');
+            input.extend_from_slice(suffix.as_bytes());
+
+            let result = validate_file(&input);
+            prop_assert!(result.is_err(), "Forward slash was not blocked");
+        }
+
+        /// Leading dash is blocked
+        #[test]
+        fn leading_dash_blocked(suffix in "[a-z]{1,10}") {
+            let input = format!("-{}", suffix);
+            let result = validate_file(input.as_bytes());
+            prop_assert!(result.is_err(), "Leading dash was not blocked");
+        }
+
+        /// Leading tilde is blocked
+        #[test]
+        fn leading_tilde_blocked(suffix in "[a-z]{1,10}") {
+            let input = format!("~{}", suffix);
+            let result = validate_file(input.as_bytes());
+            prop_assert!(result.is_err(), "Leading tilde was not blocked");
+        }
+
+        /// Leading space is blocked
+        #[test]
+        fn leading_space_blocked(suffix in "[a-z]{1,10}") {
+            let input = format!(" {}", suffix);
+            let result = validate_file(input.as_bytes());
+            prop_assert!(result.is_err(), "Leading space was not blocked");
+        }
+
+        /// Trailing space is blocked
+        #[test]
+        fn trailing_space_blocked(prefix in "[a-z]{1,10}") {
+            let input = format!("{} ", prefix);
+            let result = validate_file(input.as_bytes());
+            prop_assert!(result.is_err(), "Trailing space was not blocked");
+        }
+
+        /// Empty filename is invalid
+        #[test]
+        fn empty_always_invalid(_dummy in Just(())) {
+            prop_assert!(validate_file(b"").is_err());
+        }
+
+        /// Dot and dotdot are always valid
+        #[test]
+        fn dot_dotdot_always_valid(_dummy in Just(())) {
+            prop_assert!(validate_file(b".").is_ok());
+            prop_assert!(validate_file(b"..").is_ok());
+        }
+
+        /// Filenames exceeding max length are rejected
+        #[test]
+        fn length_limit_enforced(len in 256usize..512) {
+            let input = vec![b'a'; len];
+            let result = validate_file(&input);
+            prop_assert!(result.is_err(), "Filename of length {} was not rejected", len);
+        }
+
+        /// Filenames at max length (255) are accepted
+        #[test]
+        fn max_length_accepted(_dummy in Just(())) {
+            let input = vec![b'a'; 255];
+            prop_assert!(validate_file(&input).is_ok());
+        }
+
+        /// ASCII alphanumeric filenames are always valid
+        #[test]
+        fn alphanumeric_always_valid(input in "[a-zA-Z0-9]{1,100}") {
+            prop_assert!(
+                validate_file(input.as_bytes()).is_ok(),
+                "Alphanumeric filename {:?} was rejected",
+                input
+            );
+        }
+
+        /// Dash in middle is allowed
+        #[test]
+        fn dash_in_middle_allowed(
+            prefix in "[a-z]{1,5}",
+            suffix in "[a-z]{1,5}"
+        ) {
+            let input = format!("{}-{}", prefix, suffix);
+            prop_assert!(
+                validate_file(input.as_bytes()).is_ok(),
+                "Dash in middle was blocked: {:?}",
+                input
+            );
+        }
+
+        /// Tilde in middle is allowed
+        #[test]
+        fn tilde_in_middle_allowed(
+            prefix in "[a-z]{1,5}",
+            suffix in "[a-z]{1,5}"
+        ) {
+            let input = format!("{}~{}", prefix, suffix);
+            prop_assert!(
+                validate_file(input.as_bytes()).is_ok(),
+                "Tilde in middle was blocked: {:?}",
+                input
+            );
+        }
+    }
+}

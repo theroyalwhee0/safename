@@ -15,6 +15,10 @@
 //! - **`path*` functions** ([`is_path_safe`], [`validate_path`], [`sanitize_path`]):
 //!   Validate or sanitize full or partial paths by checking each component.
 //!
+//! **Note**: This library does **not** perform path canonicalization, symlink resolution,
+//! or `..` traversal handling. These operations have their own security implications
+//! (TOCTOU races, symlink attacks) and should be handled separately by the caller.
+//!
 //! # Default Rules
 //!
 //! The default validation blocks:

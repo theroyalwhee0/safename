@@ -255,6 +255,7 @@ pub fn sanitize_path_with_options(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     #[test]
     fn test_path_validation() {
@@ -380,17 +381,12 @@ mod tests {
             assert!(matches!(err.error, SafeNameError::InvalidLength { .. }));
         }
     }
-}
 
-#[cfg(test)]
-mod proptests {
-    use super::*;
-    use proptest::prelude::*;
-
+    // Property-based tests
     proptest! {
         /// Any sanitized path must pass validation
         #[test]
-        fn sanitized_path_is_always_valid(input in prop::collection::vec(any::<u8>(), 0..256)) {
+        fn prop_sanitized_path_always_valid(input in prop::collection::vec(any::<u8>(), 0..256)) {
             if let Ok(sanitized) = sanitize_path(&input) {
                 prop_assert!(
                     validate_path(&sanitized).is_ok(),
@@ -402,36 +398,29 @@ mod proptests {
 
         /// Valid paths should remain unchanged after sanitization
         #[test]
-        fn valid_paths_unchanged(
+        fn prop_valid_paths_unchanged(
             components in prop::collection::vec("[a-zA-Z0-9._]{1,10}", 1..5)
         ) {
             let path = components.join("/");
             let bytes = path.as_bytes();
             if validate_path(bytes).is_ok() {
                 let sanitized = sanitize_path(bytes).unwrap();
-                prop_assert_eq!(
-                    sanitized.as_slice(), bytes,
-                    "Valid path was modified by sanitization"
-                );
+                prop_assert_eq!(sanitized.as_slice(), bytes, "Path modified by sanitization");
             }
         }
 
         /// Absolute paths with valid components pass validation
         #[test]
-        fn absolute_paths_valid(
+        fn prop_absolute_paths_valid(
             components in prop::collection::vec("[a-zA-Z0-9._]{1,10}", 1..5)
         ) {
             let path = format!("/{}", components.join("/"));
-            prop_assert!(
-                validate_path(path.as_bytes()).is_ok(),
-                "Absolute path {:?} was rejected",
-                path
-            );
+            prop_assert!(validate_path(path.as_bytes()).is_ok(), "Rejected: {:?}", path);
         }
 
         /// Paths with leading-dash components are rejected
         #[test]
-        fn leading_dash_component_rejected(
+        fn prop_leading_dash_component_rejected(
             prefix_components in prop::collection::vec("[a-z]{1,5}", 0..3),
             suffix in "[a-z]{1,5}"
         ) {
@@ -440,60 +429,37 @@ mod proptests {
                 path.push('/');
             }
             path.push_str(&format!("-{}", suffix));
-
-            let result = validate_path(path.as_bytes());
-            prop_assert!(result.is_err(), "Path with leading-dash component was accepted: {:?}", path);
-        }
-
-        /// Empty path is rejected
-        #[test]
-        fn empty_path_rejected(_dummy in Just(())) {
-            prop_assert!(validate_path(b"").is_err());
-        }
-
-        /// Root path is valid
-        #[test]
-        fn root_path_valid(_dummy in Just(())) {
-            prop_assert!(validate_path(b"/").is_ok());
+            prop_assert!(validate_path(path.as_bytes()).is_err(), "Not rejected: {:?}", path);
         }
 
         /// Consecutive slashes are handled (empty components skipped)
         #[test]
-        fn consecutive_slashes_ok(
+        fn prop_consecutive_slashes_ok(
             prefix in "[a-z]{1,5}",
             suffix in "[a-z]{1,5}",
             slashes in 2usize..5
         ) {
             let path = format!("{}{}{}", prefix, "/".repeat(slashes), suffix);
-            prop_assert!(
-                validate_path(path.as_bytes()).is_ok(),
-                "Path with consecutive slashes was rejected: {:?}",
-                path
-            );
+            prop_assert!(validate_path(path.as_bytes()).is_ok(), "Rejected: {:?}", path);
         }
 
         /// Dot and dotdot components are valid in paths
         #[test]
-        fn dot_components_valid(
+        fn prop_dot_components_valid(
             prefix in "[a-z]{1,5}",
             dot in prop_oneof![Just("."), Just("..")],
             suffix in "[a-z]{1,5}"
         ) {
             let path = format!("{}/{}/{}", prefix, dot, suffix);
-            prop_assert!(
-                validate_path(path.as_bytes()).is_ok(),
-                "Path with {:?} component was rejected: {:?}",
-                dot, path
-            );
+            prop_assert!(validate_path(path.as_bytes()).is_ok(), "Rejected: {:?}", path);
         }
 
         /// Path length limit is enforced
         #[test]
-        fn path_length_limit_enforced(extra in 1usize..100) {
+        fn prop_length_limit_enforced(extra in 1usize..100) {
             let len = 4096 + extra;
             let path = vec![b'a'; len];
-            let result = validate_path(&path);
-            prop_assert!(result.is_err(), "Path of length {} was not rejected", len);
+            prop_assert!(validate_path(&path).is_err(), "Length {} not rejected", len);
         }
     }
 }

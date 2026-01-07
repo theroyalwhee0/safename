@@ -140,4 +140,6 @@ Inspired by David A. Wheeler's work on safe filenames:
 
 ## License
 
-Apache-2.0
+Copyright 2025 Adam Mill
+
+Licensed under the Apache License, Version 2.0. See [LICENSE.txt](LICENSE.txt) for details.

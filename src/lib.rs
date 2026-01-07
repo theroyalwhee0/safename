@@ -32,18 +32,18 @@
 //!
 //! Features are organized into tiers:
 //!
-//! - **`basic`** (default): Cross-platform safety
+//! - **`low`** (default): Cross-platform safety
 //!   - `block-colon`: Blocks `:` (PATH injection)
 //!   - `block-backslash`: Blocks `\` (path traversal via normalization)
 //!   - `require-utf8`: Requires valid UTF-8
 //!
-//! - **`strict`**: Shell safety (includes `basic`)
+//! - **`medium`**: Shell safety (includes `low`)
 //!   - `block-quotes`: Blocks `"` and `'`
 //!   - `block-chaining`: Blocks `&`, `;`, `|`
 //!   - `block-redirection`: Blocks `>`, `<`
 //!   - `block-expansion`: Blocks `$`, `%`, `*`, `?`, `` ` ``
 //!
-//! - **`all`**: Maximum restriction (includes `strict`)
+//! - **`high`**: Maximum restriction (includes `medium`)
 //!   - `block-brackets`: Blocks `(`, `)`, `[`, `]`
 //!
 //! - **`require-ascii`**: ASCII-only (bytes 0x00-0x7F), mutually exclusive with `require-utf8`

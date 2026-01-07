@@ -47,9 +47,9 @@ assert!(!is_path_safe("/home/-rf"));  // Component starts with dash
 ### Custom options
 
 ```rust
-use safename::{validate_file_with_options, ValidationOptions};
+use safename::{validate_file_with_options, FileValidationOptions};
 
-let opts = ValidationOptions { max_len: 64 };
+let opts = FileValidationOptions { max_len: 64, ..Default::default() };
 assert!(validate_file_with_options(b"short.txt", &opts).is_ok());
 ```
 
@@ -77,7 +77,7 @@ Position-dependent:
 
 Features are organized into tiers:
 
-### `basic` (default)
+### `low` (default)
 
 Cross-platform safety. Includes:
 
@@ -91,18 +91,18 @@ Alternative to `require-utf8` for ASCII-only environments. Blocks all bytes >= 0
 
 **Note**: `require-utf8` and `require-ascii` are mutually exclusive (compile error if both enabled).
 
-### `strict`
+### `medium`
 
-Shell safety without breaking common filenames. Includes `basic` plus:
+Shell safety without breaking common filenames. Includes `low` plus:
 
 - `block-quotes` - Blocks `"` and `'`
 - `block-chaining` - Blocks `&`, `;`, `|` (for `&&`, `;`, `||`)
 - `block-redirection` - Blocks `|`, `>`, `<`
 - `block-expansion` - Blocks `$`, `%`, `*`, `?`, `` ` ``
 
-### `all`
+### `high`
 
-Maximum restriction. Includes `strict` plus:
+Maximum restriction. Includes `medium` plus:
 
 - `block-brackets` - Blocks `(`, `)`, `[`, `]`
 
@@ -112,8 +112,9 @@ Note: `block-brackets` may break common filenames like `file (copy).txt`.
 
 ```toml
 [dependencies]
-safename = "0.1"                          # basic (default)
-safename = { version = "0.1", features = ["strict"] }
+safename = "0.1"                          # low (default)
+safename = { version = "0.1", features = ["medium"] }
+safename = { version = "0.1", features = ["high"] }
 safename = { version = "0.1", default-features = false }  # minimal
 safename = { version = "0.1", default-features = false, features = ["require-ascii"] }  # ASCII-only
 ```

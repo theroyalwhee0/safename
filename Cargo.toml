@@ -9,13 +9,13 @@ keywords = ["filename", "security", "validation", "path", "sanitization"]
 categories = ["filesystem"]
 
 [features]
-default = ["basic"]
+default = ["low"]
 # Cross-platform safety: blocks colon, backslash, and requires UTF-8
-basic = ["block-colon", "block-backslash", "require-utf8"]
+low = ["block-colon", "block-backslash", "require-utf8"]
 # Shell safety: blocks shell metacharacters without breaking common filenames
-strict = ["basic", "block-quotes", "block-chaining", "block-redirection", "block-expansion"]
+medium = ["low", "block-quotes", "block-chaining", "block-redirection", "block-expansion"]
 # Maximum restriction: includes brackets which may break filenames like "file (copy).txt"
-all = ["strict", "block-brackets"]
+high = ["medium", "block-brackets"]
 # Block colon (:) to prevent injection in PATH, LD_LIBRARY_PATH, /etc/passwd-style formats
 block-colon = []
 # Block backslash (\) to prevent path traversal via cross-platform normalization

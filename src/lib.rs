@@ -1,9 +1,19 @@
-//! Filename validation for security hardening.
+//! Filename and path validation for security hardening.
 //!
-//! This library implements filename validation rules based on the proposed (but never merged)
+//! This library implements validation rules based on the proposed (but never merged)
 //! Linux safename LSM by David A. Wheeler. The goal is to harden systems against attacks that
 //! exploit unusual filenames to trick shell scripts, command-line tools, and applications with
 //! imperfect input handling.
+//!
+//! # API Overview
+//!
+//! The library provides two sets of functions:
+//!
+//! - **`file*` functions** ([`is_file_safe`], [`validate_file`], [`sanitize_file`]):
+//!   Validate or sanitize a single filename component (no path separators).
+//!
+//! - **`path*` functions** ([`is_path_safe`], [`validate_path`], [`sanitize_path`]):
+//!   Validate or sanitize full or partial paths by checking each component.
 //!
 //! # Default Rules
 //!
@@ -14,28 +24,41 @@
 //! - Leading and trailing spaces - prevents quoting bugs and argument splitting
 //! - Byte 0xFF - invalid UTF-8 leading byte
 //!
-//! # Feature-Gated Restrictions
+//! # Feature Flags
 //!
-//! Additional restrictions are available via feature flags:
+//! Features are organized into tiers:
 //!
-//! - `block-colon`: Blocks colon (`:`) to prevent injection in colon-delimited contexts
-//!   like PATH, LD_LIBRARY_PATH, and /etc/passwd-style formats
-//! - `block-backslash`: Blocks backslash (`\`) to prevent path traversal via cross-platform
-//!   normalization (where `foo\bar` might become `foo/bar`)
-//! - `require-utf8`: Requires filenames to be valid UTF-8
-//! - `require-ascii`: Requires filenames to be ASCII-only (bytes 0x00-0x7F)
-//! - `strict`: Enables all additional restrictions
+//! - **`basic`** (default): Cross-platform safety
+//!   - `block-colon`: Blocks `:` (PATH injection)
+//!   - `block-backslash`: Blocks `\` (path traversal via normalization)
+//!   - `require-utf8`: Requires valid UTF-8
 //!
-//! **Note**: `require-utf8` and `require-ascii` are mutually exclusive (compile-time error if both enabled).
+//! - **`strict`**: Shell safety (includes `basic`)
+//!   - `block-quotes`: Blocks `"` and `'`
+//!   - `block-chaining`: Blocks `&`, `;`, `|`
+//!   - `block-redirection`: Blocks `>`, `<`
+//!   - `block-expansion`: Blocks `$`, `%`, `*`, `?`, `` ` ``
+//!
+//! - **`all`**: Maximum restriction (includes `strict`)
+//!   - `block-brackets`: Blocks `(`, `)`, `[`, `]`
+//!
+//! - **`require-ascii`**: ASCII-only (bytes 0x00-0x7F), mutually exclusive with `require-utf8`
+//!
+//! **Note**: `require-utf8` and `require-ascii` cannot be enabled together (compile-time error).
 //!
 //! # Example
 //!
 //! ```
-//! use safename::{is_file_safe, validate_file};
+//! use safename::{is_file_safe, is_path_safe, validate_file};
 //!
+//! // Filename validation (single component, no slashes)
 //! assert!(is_file_safe("normal_file.txt"));
 //! assert!(!is_file_safe("-rf"));  // Leading dash
 //! assert!(!is_file_safe("file\x00name"));  // Contains NUL
+//!
+//! // Path validation (full or partial paths)
+//! assert!(is_path_safe("/home/user/file.txt"));
+//! assert!(!is_path_safe("/home/-rf"));  // Component starts with dash
 //!
 //! // Get detailed error information
 //! let result = validate_file(b"~/.bashrc");

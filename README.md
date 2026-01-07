@@ -132,4 +132,4 @@ Based on David A. Wheeler's essay and proposed Linux LSM:
 
 ## License
 
-MIT OR Apache-2.0
+Apache-2.0

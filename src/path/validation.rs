@@ -1,4 +1,4 @@
-//! Path validation and sanitization.
+//! Path validation.
 //!
 //! This module validates paths by splitting on `/` and validating each component
 //! independently. It does **not** perform path canonicalization or normalization.
@@ -25,10 +25,7 @@
 
 use crate::constants::DEFAULT_MAX_PATH_LEN;
 use crate::error::{PathError, PathResult, SafeNameError};
-use crate::name::{
-    FileSanitizationOptions, FileValidationOptions, sanitize_file_with_options,
-    validate_file_with_options,
-};
+use crate::name::{FileValidationOptions, validate_file_with_options};
 
 /// Configuration for path validation.
 #[derive(Debug, Clone)]
@@ -37,6 +34,16 @@ pub struct PathValidationOptions {
     pub file_options: FileValidationOptions,
     /// Maximum total path length (default: 4096)
     pub max_path_len: usize,
+    /// Allow trailing NUL bytes (default: false)
+    ///
+    /// When enabled, trailing NUL bytes are trimmed before validation.
+    /// The effective path is everything up to (but not including) the
+    /// trailing NUL sequence. Embedded NULs (followed by non-NUL bytes)
+    /// are still blocked.
+    ///
+    /// This is useful for validating fixed-stride null-padded strings
+    /// from memory-mapped files or binary formats.
+    pub allow_trailing_nul: bool,
 }
 
 impl Default for PathValidationOptions {
@@ -44,24 +51,7 @@ impl Default for PathValidationOptions {
         Self {
             file_options: FileValidationOptions::default(),
             max_path_len: DEFAULT_MAX_PATH_LEN,
-        }
-    }
-}
-
-/// Configuration for path sanitization.
-#[derive(Debug, Clone)]
-pub struct PathSanitizationOptions<'a> {
-    /// Options for sanitizing each path component (filename)
-    pub file_options: FileSanitizationOptions<'a>,
-    /// Maximum total path length (default: 4096)
-    pub max_path_len: usize,
-}
-
-impl Default for PathSanitizationOptions<'_> {
-    fn default() -> Self {
-        Self {
-            file_options: FileSanitizationOptions::default(),
-            max_path_len: DEFAULT_MAX_PATH_LEN,
+            allow_trailing_nul: false,
         }
     }
 }
@@ -105,7 +95,15 @@ pub fn validate_path_with_options(
     path: impl AsRef<[u8]>,
     options: &PathValidationOptions,
 ) -> PathResult<()> {
-    let path = path.as_ref();
+    let original = path.as_ref();
+
+    // Trim trailing NUL bytes if enabled
+    let path = if options.allow_trailing_nul {
+        let end = original.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
+        &original[..end]
+    } else {
+        original
+    };
 
     // Empty path is invalid
     if path.is_empty() {
@@ -173,85 +171,6 @@ pub fn is_path_safe(path: impl AsRef<[u8]>) -> bool {
     validate_path(path).is_ok()
 }
 
-/// Sanitizes a full path by sanitizing each component.
-///
-/// Accepts any type that can be referenced as bytes: `&[u8]`, `&str`, `String`,
-/// `Vec<u8>`, etc.
-///
-/// # Errors
-///
-/// Returns [`PathError`] if the sanitized path exceeds max length.
-///
-/// # Example
-///
-/// ```
-/// use safename::sanitize_path;
-///
-/// assert_eq!(sanitize_path(b"/home/-rf").unwrap(), b"/home/_rf");
-/// assert_eq!(sanitize_path("/home/-rf").unwrap(), b"/home/_rf");
-/// ```
-pub fn sanitize_path(path: impl AsRef<[u8]>) -> PathResult<Vec<u8>> {
-    sanitize_path_with_options(path, &PathSanitizationOptions::default())
-}
-
-/// Sanitizes a full path with custom options.
-///
-/// # Errors
-///
-/// Returns [`PathError`] if any component exceeds max length after sanitization,
-/// or if the total path exceeds max path length.
-pub fn sanitize_path_with_options(
-    path: impl AsRef<[u8]>,
-    options: &PathSanitizationOptions<'_>,
-) -> PathResult<Vec<u8>> {
-    let path = path.as_ref();
-
-    // Empty path becomes the replacement character
-    if path.is_empty() {
-        return Ok(options.file_options.replacement.to_vec());
-    }
-
-    let mut result = Vec::with_capacity(path.len());
-    let mut component_idx = 0;
-    let mut start = 0;
-
-    for (idx, &byte) in path.iter().enumerate() {
-        if byte == b'/' {
-            // Add any accumulated component
-            if idx > start {
-                let component = &path[start..idx];
-                let sanitized = sanitize_file_with_options(component, &options.file_options)
-                    .map_err(|err| PathError::new(component_idx, err))?;
-                result.extend_from_slice(&sanitized);
-                component_idx += 1;
-            }
-            result.push(b'/');
-            start = idx + 1;
-        }
-    }
-
-    // Handle final component
-    if start < path.len() {
-        let component = &path[start..];
-        let sanitized = sanitize_file_with_options(component, &options.file_options)
-            .map_err(|err| PathError::new(component_idx, err))?;
-        result.extend_from_slice(&sanitized);
-    }
-
-    // Check total path length
-    if result.len() > options.max_path_len {
-        return Err(PathError::new(
-            0,
-            SafeNameError::InvalidLength {
-                len: result.len(),
-                max: options.max_path_len,
-            },
-        ));
-    }
-
-    Ok(result)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,15 +198,6 @@ mod tests {
 
         // Empty components are skipped (consecutive slashes)
         assert!(validate_path(b"/home//user").is_ok());
-    }
-
-    #[test]
-    fn test_sanitize_path() {
-        assert_eq!(sanitize_path(b"/home/user").unwrap(), b"/home/user");
-        assert_eq!(sanitize_path("/home/user").unwrap(), b"/home/user");
-
-        let result = sanitize_path(b"/home/-rf").unwrap();
-        assert!(validate_path(&result).is_ok());
     }
 
     #[test]
@@ -319,17 +229,25 @@ mod tests {
     }
 
     #[test]
-    fn test_sanitize_empty_path() {
-        // Empty path sanitizes to the replacement character
-        assert_eq!(sanitize_path(b"").unwrap(), b"_");
-    }
-
-    #[test]
     fn test_only_slashes() {
         // Root paths are valid (no components to fail)
         assert!(validate_path(b"/").is_ok());
         assert!(validate_path(b"//").is_ok());
         assert!(validate_path(b"///").is_ok());
+    }
+
+    #[test]
+    fn test_relative_paths() {
+        // Relative path with parent directory
+        assert!(validate_path(b"../a/b/c").is_ok());
+        // Relative path with trailing slash (empty final component is skipped)
+        assert!(validate_path(b"a/b/c/").is_ok());
+        // Single component (no slashes)
+        assert!(validate_path(b"a").is_ok());
+        // Single component with leading dotdot
+        assert!(validate_path(b"..").is_ok());
+        // Deeper relative traversal
+        assert!(validate_path(b"../../foo/bar").is_ok());
     }
 
     #[test]
@@ -349,66 +267,13 @@ mod tests {
     }
 
     #[test]
-    fn test_sanitize_path_too_long() {
-        let long_path = vec![b'a'; 5000];
-        let result = sanitize_path(&long_path);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_sanitize_path_exceeds_max_after_replacement() {
-        // Create a path that's under the limit but will exceed it after sanitization
-        // Using Unicode replacement char (3 bytes) makes each bad byte expand
-        use crate::REPLACEMENT_CHAR;
-        use crate::name::FileSanitizationOptions;
-
-        let file_opts = FileSanitizationOptions {
-            replacement: REPLACEMENT_CHAR,
-            ..Default::default()
-        };
-        let opts = PathSanitizationOptions {
-            file_options: file_opts,
-            max_path_len: 20, // Small limit for testing
-        };
-
-        // Path with control chars that will be replaced with 3-byte sequences
-        // "/a\x00\x00\x00\x00\x00\x00\x00" = 10 bytes input
-        // After sanitization: "/a" + 7 * 3 bytes = 23 bytes (exceeds 20)
-        let path = b"/a\x00\x00\x00\x00\x00\x00\x00";
-        let result = sanitize_path_with_options(path, &opts);
-        assert!(result.is_err());
-        if let Err(err) = result {
-            assert!(matches!(err.error, SafeNameError::InvalidLength { .. }));
-        }
+    fn test_trailing_nul_disabled_by_default() {
+        // NUL is blocked by default
+        assert!(validate_path(b"/home/user\x00").is_err());
     }
 
     // Property-based tests
     proptest! {
-        /// Any sanitized path must pass validation
-        #[test]
-        fn prop_sanitized_path_always_valid(input in prop::collection::vec(any::<u8>(), 0..256)) {
-            if let Ok(sanitized) = sanitize_path(&input) {
-                prop_assert!(
-                    validate_path(&sanitized).is_ok(),
-                    "sanitize_path({:?}) = {:?} failed validation",
-                    input, sanitized
-                );
-            }
-        }
-
-        /// Valid paths should remain unchanged after sanitization
-        #[test]
-        fn prop_valid_paths_unchanged(
-            components in prop::collection::vec("[a-zA-Z0-9._]{1,10}", 1..5)
-        ) {
-            let path = components.join("/");
-            let bytes = path.as_bytes();
-            if validate_path(bytes).is_ok() {
-                let sanitized = sanitize_path(bytes).unwrap();
-                prop_assert_eq!(sanitized.as_slice(), bytes, "Path modified by sanitization");
-            }
-        }
-
         /// Absolute paths with valid components pass validation
         #[test]
         fn prop_absolute_paths_valid(
@@ -460,6 +325,56 @@ mod tests {
             let len = 4096 + extra;
             let path = vec![b'a'; len];
             prop_assert!(validate_path(&path).is_err(), "Length {} not rejected", len);
+        }
+
+        /// Trailing NULs are trimmed when allow_trailing_nul is enabled
+        #[test]
+        fn prop_trailing_nuls_trimmed(nul_count in 1usize..100) {
+            let opts = PathValidationOptions {
+                allow_trailing_nul: true,
+                ..Default::default()
+            };
+            let mut path = b"/home/user".to_vec();
+            path.extend(vec![0u8; nul_count]);
+            prop_assert!(
+                validate_path_with_options(&path, &opts).is_ok(),
+                "Path with {} trailing NULs rejected", nul_count
+            );
+        }
+
+        /// Only-NUL paths are empty after trimming
+        #[test]
+        fn prop_only_nuls_empty(nul_count in 1usize..100) {
+            let opts = PathValidationOptions {
+                allow_trailing_nul: true,
+                ..Default::default()
+            };
+            let path = vec![0u8; nul_count];
+            prop_assert!(
+                validate_path_with_options(&path, &opts).is_err(),
+                "Path with only {} NULs should be empty error", nul_count
+            );
+        }
+
+        /// Embedded NULs still blocked even with allow_trailing_nul
+        #[test]
+        fn prop_embedded_nul_blocked(
+            prefix in "[a-z]{1,5}",
+            suffix in "[a-z]{1,5}",
+            trailing_nuls in 0usize..10
+        ) {
+            let opts = PathValidationOptions {
+                allow_trailing_nul: true,
+                ..Default::default()
+            };
+            let mut path = prefix.into_bytes();
+            path.push(0);
+            path.extend_from_slice(suffix.as_bytes());
+            path.extend(vec![0u8; trailing_nuls]);
+            prop_assert!(
+                validate_path_with_options(&path, &opts).is_err(),
+                "Embedded NUL not blocked: {:?}", path
+            );
         }
     }
 }

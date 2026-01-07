@@ -77,11 +77,7 @@ This project maintains strict code quality standards:
 
 ### Whitelist .gitignore
 
-This project uses a whitelist approach to version control. Only explicitly allowed files are tracked. When adding new files:
-
-- Source code: Automatically included if in `src/**/*.rs`
-- Documentation: Update `.gitignore` if adding new docs outside `docs/`
-- Scripts: Update `.gitignore` if adding scripts outside `scripts/`
+This project uses a whitelist approach to version control. Only explicitly allowed files are tracked. When adding new files, update `.gitignore` to include them.
 
 ## Adding a New Feature
 

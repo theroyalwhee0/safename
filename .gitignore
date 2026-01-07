@@ -1,1 +1,17 @@
-/target
+# Ignore everything by default
+*
+
+# Whitelist project files.
+!.gitignore
+!.markdownlintrc
+!.precommit.toml
+!Cargo.lock
+!Cargo.toml
+!CLAUDE.md
+!README.md
+!clippy.toml
+
+# Whitelist source files.
+!src/
+!src/**/
+!src/**/*.rs

@@ -46,7 +46,9 @@ mod name;
 mod path;
 
 // Re-export constants
-pub use constants::{DEFAULT_MAX_LEN, REPLACEMENT_CHAR, REPLACEMENT_UNDERSCORE};
+pub use constants::{
+    DEFAULT_MAX_FILE_LEN, DEFAULT_MAX_PATH_LEN, REPLACEMENT_CHAR, REPLACEMENT_UNDERSCORE,
+};
 
 // Re-export error types
 pub use error::{PathError, PathResult, SafeNameError, SafeNameResult};
@@ -59,6 +61,6 @@ pub use name::{
 
 // Re-export path validation and sanitization
 pub use path::{
-    is_path_safe, sanitize_path, sanitize_path_with_options, validate_path,
-    validate_path_with_options,
+    PathSanitizationOptions, PathValidationOptions, is_path_safe, sanitize_path,
+    sanitize_path_with_options, validate_path, validate_path_with_options,
 };

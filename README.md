@@ -31,8 +31,8 @@ assert!(!is_file_safe("file\x00name"));  // Control character
 let result = validate_file("-rf");
 assert!(result.is_err());
 
-// Sanitize unsafe filenames
-let safe = sanitize_file("-rf");  // Returns "_rf"
+// Sanitize unsafe filenames (returns Result)
+let safe = sanitize_file("-rf").unwrap();  // Returns b"_rf"
 ```
 
 ### Path validation
@@ -49,12 +49,8 @@ assert!(!is_path_safe("/home/-rf"));  // Component starts with dash
 ```rust
 use safename::{validate_file_with_options, ValidationOptions};
 
-let opts = ValidationOptions {
-    max_len: 64,
-    allow_trailing_nul: true,  // For fixed-stride null-padded strings
-};
-
-assert!(validate_file_with_options(b"file\x00\x00\x00", &opts).is_ok());
+let opts = ValidationOptions { max_len: 64 };
+assert!(validate_file_with_options(b"short.txt", &opts).is_ok());
 ```
 
 ## Default Rules

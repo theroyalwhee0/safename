@@ -23,10 +23,47 @@
 //! assert!(!is_path_safe("/home/-rf"));          // "-rf" starts with dash
 //! ```
 
-use crate::error::{PathError, PathResult};
+use crate::constants::DEFAULT_MAX_PATH_LEN;
+use crate::error::{PathError, PathResult, SafeNameError};
 use crate::name::{
     SanitizationOptions, ValidationOptions, sanitize_file_with_options, validate_file_with_options,
 };
+
+/// Configuration for path validation.
+#[derive(Debug, Clone)]
+pub struct PathValidationOptions {
+    /// Options for validating each path component (filename)
+    pub file_options: ValidationOptions,
+    /// Maximum total path length (default: 4096)
+    pub max_path_len: usize,
+}
+
+impl Default for PathValidationOptions {
+    fn default() -> Self {
+        Self {
+            file_options: ValidationOptions::default(),
+            max_path_len: DEFAULT_MAX_PATH_LEN,
+        }
+    }
+}
+
+/// Configuration for path sanitization.
+#[derive(Debug, Clone)]
+pub struct PathSanitizationOptions<'a> {
+    /// Options for sanitizing each path component (filename)
+    pub file_options: SanitizationOptions<'a>,
+    /// Maximum total path length (default: 4096)
+    pub max_path_len: usize,
+}
+
+impl Default for PathSanitizationOptions<'_> {
+    fn default() -> Self {
+        Self {
+            file_options: SanitizationOptions::default(),
+            max_path_len: DEFAULT_MAX_PATH_LEN,
+        }
+    }
+}
 
 /// Validates a full path by splitting on `/` and validating each component.
 ///
@@ -54,20 +91,19 @@ use crate::name::{
 /// assert!(result.is_err());
 /// ```
 pub fn validate_path(path: impl AsRef<[u8]>) -> PathResult<()> {
-    validate_path_with_options(path, &ValidationOptions::default())
+    validate_path_with_options(path, &PathValidationOptions::default())
 }
 
 /// Validates a full path with custom options.
 ///
 /// # Errors
 ///
-/// Returns [`PathError`] if the path is empty or any component violates validation rules.
+/// Returns [`PathError`] if the path is empty, exceeds max length, or any component
+/// violates validation rules.
 pub fn validate_path_with_options(
     path: impl AsRef<[u8]>,
-    options: &ValidationOptions,
+    options: &PathValidationOptions,
 ) -> PathResult<()> {
-    use crate::error::SafeNameError;
-
     let path = path.as_ref();
 
     // Empty path is invalid
@@ -76,7 +112,18 @@ pub fn validate_path_with_options(
             0,
             SafeNameError::InvalidLength {
                 len: 0,
-                max: options.max_len,
+                max: options.max_path_len,
+            },
+        ));
+    }
+
+    // Check total path length
+    if path.len() > options.max_path_len {
+        return Err(PathError::new(
+            0,
+            SafeNameError::InvalidLength {
+                len: path.len(),
+                max: options.max_path_len,
             },
         ));
     }
@@ -89,7 +136,7 @@ pub fn validate_path_with_options(
             // Skip empty components (leading/trailing/consecutive slashes)
             if idx > start {
                 let component = &path[start..idx];
-                validate_file_with_options(component, options)
+                validate_file_with_options(component, &options.file_options)
                     .map_err(|err| PathError::new(component_idx, err))?;
                 component_idx += 1;
             }
@@ -100,7 +147,7 @@ pub fn validate_path_with_options(
     // Handle final component (if any)
     if start < path.len() {
         let component = &path[start..];
-        validate_file_with_options(component, options)
+        validate_file_with_options(component, &options.file_options)
             .map_err(|err| PathError::new(component_idx, err))?;
     }
 
@@ -130,31 +177,41 @@ pub fn is_path_safe(path: impl AsRef<[u8]>) -> bool {
 /// Accepts any type that can be referenced as bytes: `&[u8]`, `&str`, `String`,
 /// `Vec<u8>`, etc.
 ///
+/// # Errors
+///
+/// Returns [`PathError`] if the sanitized path exceeds max length.
+///
 /// # Example
 ///
 /// ```
 /// use safename::sanitize_path;
 ///
-/// assert_eq!(sanitize_path(b"/home/-rf"), b"/home/_rf");
-/// assert_eq!(sanitize_path("/home/-rf"), b"/home/_rf");
+/// assert_eq!(sanitize_path(b"/home/-rf").unwrap(), b"/home/_rf");
+/// assert_eq!(sanitize_path("/home/-rf").unwrap(), b"/home/_rf");
 /// ```
-pub fn sanitize_path(path: impl AsRef<[u8]>) -> Vec<u8> {
-    sanitize_path_with_options(path, &SanitizationOptions::default())
+pub fn sanitize_path(path: impl AsRef<[u8]>) -> PathResult<Vec<u8>> {
+    sanitize_path_with_options(path, &PathSanitizationOptions::default())
 }
 
 /// Sanitizes a full path with custom options.
+///
+/// # Errors
+///
+/// Returns [`PathError`] if any component exceeds max length after sanitization,
+/// or if the total path exceeds max path length.
 pub fn sanitize_path_with_options(
     path: impl AsRef<[u8]>,
-    options: &SanitizationOptions<'_>,
-) -> Vec<u8> {
+    options: &PathSanitizationOptions<'_>,
+) -> PathResult<Vec<u8>> {
     let path = path.as_ref();
 
     // Empty path becomes the replacement character
     if path.is_empty() {
-        return options.replacement.to_vec();
+        return Ok(options.file_options.replacement.to_vec());
     }
 
     let mut result = Vec::with_capacity(path.len());
+    let mut component_idx = 0;
     let mut start = 0;
 
     for (idx, &byte) in path.iter().enumerate() {
@@ -162,7 +219,10 @@ pub fn sanitize_path_with_options(
             // Add any accumulated component
             if idx > start {
                 let component = &path[start..idx];
-                result.extend_from_slice(&sanitize_file_with_options(component, options));
+                let sanitized = sanitize_file_with_options(component, &options.file_options)
+                    .map_err(|err| PathError::new(component_idx, err))?;
+                result.extend_from_slice(&sanitized);
+                component_idx += 1;
             }
             result.push(b'/');
             start = idx + 1;
@@ -172,16 +232,28 @@ pub fn sanitize_path_with_options(
     // Handle final component
     if start < path.len() {
         let component = &path[start..];
-        result.extend_from_slice(&sanitize_file_with_options(component, options));
+        let sanitized = sanitize_file_with_options(component, &options.file_options)
+            .map_err(|err| PathError::new(component_idx, err))?;
+        result.extend_from_slice(&sanitized);
     }
 
-    result
+    // Check total path length
+    if result.len() > options.max_path_len {
+        return Err(PathError::new(
+            0,
+            SafeNameError::InvalidLength {
+                len: result.len(),
+                max: options.max_path_len,
+            },
+        ));
+    }
+
+    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::SafeNameError;
 
     #[test]
     fn test_path_validation() {
@@ -209,10 +281,10 @@ mod tests {
 
     #[test]
     fn test_sanitize_path() {
-        assert_eq!(sanitize_path(b"/home/user"), b"/home/user");
-        assert_eq!(sanitize_path("/home/user"), b"/home/user");
+        assert_eq!(sanitize_path(b"/home/user").unwrap(), b"/home/user");
+        assert_eq!(sanitize_path("/home/user").unwrap(), b"/home/user");
 
-        let result = sanitize_path(b"/home/-rf");
+        let result = sanitize_path(b"/home/-rf").unwrap();
         assert!(validate_path(&result).is_ok());
     }
 
@@ -238,13 +310,16 @@ mod tests {
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert_eq!(err.index, 0);
-        assert_eq!(err.error, SafeNameError::InvalidLength { len: 0, max: 255 });
+        assert_eq!(
+            err.error,
+            SafeNameError::InvalidLength { len: 0, max: 4096 }
+        );
     }
 
     #[test]
     fn test_sanitize_empty_path() {
         // Empty path sanitizes to the replacement character
-        assert_eq!(sanitize_path(b""), b"_");
+        assert_eq!(sanitize_path(b"").unwrap(), b"_");
     }
 
     #[test]
@@ -253,5 +328,28 @@ mod tests {
         assert!(validate_path(b"/").is_ok());
         assert!(validate_path(b"//").is_ok());
         assert!(validate_path(b"///").is_ok());
+    }
+
+    #[test]
+    fn test_path_too_long() {
+        let long_path = vec![b'a'; 5000];
+        let result = validate_path(&long_path);
+        assert_eq!(
+            result,
+            Err(PathError::new(
+                0,
+                SafeNameError::InvalidLength {
+                    len: 5000,
+                    max: 4096
+                }
+            ))
+        );
+    }
+
+    #[test]
+    fn test_sanitize_path_too_long() {
+        let long_path = vec![b'a'; 5000];
+        let result = sanitize_path(&long_path);
+        assert!(result.is_err());
     }
 }

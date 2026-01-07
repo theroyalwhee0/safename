@@ -352,4 +352,31 @@ mod tests {
         let result = sanitize_path(&long_path);
         assert!(result.is_err());
     }
+
+    #[test]
+    fn test_sanitize_path_exceeds_max_after_replacement() {
+        // Create a path that's under the limit but will exceed it after sanitization
+        // Using Unicode replacement char (3 bytes) makes each bad byte expand
+        use crate::REPLACEMENT_CHAR;
+        use crate::name::SanitizationOptions;
+
+        let file_opts = SanitizationOptions {
+            replacement: REPLACEMENT_CHAR,
+            ..Default::default()
+        };
+        let opts = PathSanitizationOptions {
+            file_options: file_opts,
+            max_path_len: 20, // Small limit for testing
+        };
+
+        // Path with control chars that will be replaced with 3-byte sequences
+        // "/a\x00\x00\x00\x00\x00\x00\x00" = 10 bytes input
+        // After sanitization: "/a" + 7 * 3 bytes = 23 bytes (exceeds 20)
+        let path = b"/a\x00\x00\x00\x00\x00\x00\x00";
+        let result = sanitize_path_with_options(path, &opts);
+        assert!(result.is_err());
+        if let Err(err) = result {
+            assert!(matches!(err.error, SafeNameError::InvalidLength { .. }));
+        }
+    }
 }

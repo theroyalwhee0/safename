@@ -880,4 +880,88 @@ mod tests {
             })
         );
     }
+
+    #[test]
+    #[cfg(feature = "require-utf8")]
+    fn test_single_byte_non_ascii_utf8_error() {
+        // A single non-ASCII byte is invalid UTF-8
+        assert_eq!(
+            validate_file(b"\x80"),
+            Err(SafeNameError::InvalidByte {
+                index: 0,
+                byte: 0x80
+            })
+        );
+        assert_eq!(
+            validate_file(b"\xFF"),
+            Err(SafeNameError::InvalidByte {
+                index: 0,
+                byte: 0xFF
+            })
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "require-utf8")]
+    fn test_sanitize_multibyte_utf8_sequences() {
+        // Valid 2-byte sequence (ñ = 0xC3 0xB1) should be preserved
+        let result = sanitize_file("señor".as_bytes()).unwrap();
+        assert_eq!(result, "señor".as_bytes());
+
+        // Valid 3-byte sequence (€ = 0xE2 0x82 0xAC) should be preserved
+        let result = sanitize_file("100€".as_bytes()).unwrap();
+        assert_eq!(result, "100€".as_bytes());
+
+        // Valid 4-byte sequence (😀 = 0xF0 0x9F 0x98 0x80) should be preserved
+        let result = sanitize_file("hi😀".as_bytes()).unwrap();
+        assert_eq!(result, "hi😀".as_bytes());
+    }
+
+    #[test]
+    #[cfg(feature = "require-utf8")]
+    fn test_sanitize_truncated_utf8_sequences() {
+        // Truncated 2-byte sequence: 0xC3 alone (should be followed by 0x80-0xBF)
+        let result = sanitize_file(b"file\xC3").unwrap();
+        assert_eq!(result, b"file_");
+
+        // Truncated 3-byte sequence: 0xE2 0x82 (missing third byte)
+        let result = sanitize_file(b"file\xE2\x82").unwrap();
+        assert_eq!(result, b"file__");
+
+        // Truncated 4-byte sequence: 0xF0 0x9F 0x98 (missing fourth byte)
+        let result = sanitize_file(b"file\xF0\x9F\x98").unwrap();
+        assert_eq!(result, b"file___");
+    }
+
+    #[test]
+    #[cfg(feature = "require-utf8")]
+    fn test_sanitize_invalid_continuation_bytes() {
+        // 2-byte start (0xC3) followed by invalid continuation (0x00 instead of 0x80-0xBF)
+        let result = sanitize_file(b"file\xC3\x00name").unwrap();
+        // 0xC3 becomes _, 0x00 becomes _ (control char)
+        assert_eq!(result, b"file__name");
+
+        // 3-byte start with wrong continuation
+        let result = sanitize_file(b"a\xE2\x82\x00b").unwrap();
+        // Each invalid byte gets replaced
+        assert_eq!(result, b"a___b");
+
+        // 4-byte start with ASCII instead of continuation
+        let result = sanitize_file(b"a\xF0\x9F\x98Xb").unwrap();
+        // 0xF0 invalid (no valid continuation), then 0x9F invalid, 0x98 invalid, X valid
+        assert_eq!(result, b"a___Xb");
+    }
+
+    #[test]
+    #[cfg(feature = "require-utf8")]
+    fn test_sanitize_overlong_utf8_encodings() {
+        // Overlong encoding of '/' (0x2F) as 2-byte: 0xC0 0xAF
+        // 0xC0 and 0xC1 are always invalid (overlong ASCII)
+        let result = sanitize_file(b"file\xC0\xAFname").unwrap();
+        assert_eq!(result, b"file__name");
+
+        // 0xC1 is also invalid
+        let result = sanitize_file(b"file\xC1\x80name").unwrap();
+        assert_eq!(result, b"file__name");
+    }
 }

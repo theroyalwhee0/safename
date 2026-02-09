@@ -48,6 +48,10 @@
 //!   - `block-brackets`: Blocks `(`, `)`, `[`, `]`
 //!   - `block-space`: Blocks spaces everywhere (not just leading/trailing)
 //!
+//! - **`block-nontext`**: Blocks non-text Unicode code points per RFC 9839
+//!   (C1 controls U+0080..U+009F, noncharacters U+FDD0..U+FDEF and U+xFFFE/U+xFFFF).
+//!   Implies `require-utf8`.
+//!
 //! - **`require-ascii`**: ASCII-only (bytes 0x00-0x7F), mutually exclusive with `require-utf8`
 //!
 //! **Note**: `require-utf8` and `require-ascii` cannot be enabled together (compile-time error).
@@ -71,6 +75,7 @@
 //! assert!(result.is_err());
 //! ```
 
+mod codepoint;
 mod constants;
 mod error;
 mod lookup;

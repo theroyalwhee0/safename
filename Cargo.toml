@@ -44,6 +44,8 @@ block-expansion = []
 block-brackets = []
 # Block spaces everywhere (not just leading/trailing)
 block-space = []
+# Block non-text Unicode code points (C1 controls, noncharacters) per RFC 9839
+block-nontext = ["require-utf8"]
 # Require valid UTF-8 filenames
 require-utf8 = []
 # Require ASCII-only filenames (bytes 0x00-0x7F)

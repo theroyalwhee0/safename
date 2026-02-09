@@ -1,5 +1,7 @@
 //! Filename validation.
 
+#[cfg(feature = "block-nontext")]
+use crate::codepoint::is_nontext_codepoint;
 use crate::constants::{DEFAULT_MAX_FILE_LEN, DOT, DOTDOT};
 use crate::error::{SafeNameError, SafeNameResult};
 use crate::lookup::{BLOCKED_ALWAYS, BLOCKED_FINAL, BLOCKED_INITIAL};
@@ -110,6 +112,21 @@ pub fn validate_file_with_options(
             });
         }
 
+        #[cfg(feature = "block-nontext")]
+        {
+            // Safety: require-utf8 (implied by block-nontext) already verified UTF-8
+            if let Ok(s) = std::str::from_utf8(filename) {
+                for (byte_idx, c) in s.char_indices() {
+                    if is_nontext_codepoint(c) {
+                        return Err(SafeNameError::InvalidCodepoint {
+                            index: byte_idx,
+                            codepoint: c as u32,
+                        });
+                    }
+                }
+            }
+        }
+
         #[cfg(feature = "require-ascii")]
         if byte >= 0x80 {
             return Err(SafeNameError::InvalidByte { index: 0, byte });
@@ -143,6 +160,21 @@ pub fn validate_file_with_options(
                 index: e.valid_up_to(),
                 byte: filename[e.valid_up_to()],
             });
+        }
+    }
+
+    #[cfg(feature = "block-nontext")]
+    {
+        // Safety: require-utf8 (implied by block-nontext) already verified UTF-8
+        if let Ok(s) = std::str::from_utf8(filename) {
+            for (byte_idx, c) in s.char_indices() {
+                if is_nontext_codepoint(c) {
+                    return Err(SafeNameError::InvalidCodepoint {
+                        index: byte_idx,
+                        codepoint: c as u32,
+                    });
+                }
+            }
         }
     }
 
@@ -453,6 +485,115 @@ mod tests {
                 byte: 0xFF
             })
         );
+    }
+
+    #[test]
+    #[cfg(feature = "block-nontext")]
+    fn test_c1_controls_blocked() {
+        // U+0080 (first C1 control) = \xC2\x80
+        assert_eq!(
+            validate_file(b"file\xC2\x80name"),
+            Err(SafeNameError::InvalidCodepoint {
+                index: 4,
+                codepoint: 0x0080,
+            })
+        );
+        // U+0085 (NEL) = \xC2\x85
+        assert_eq!(
+            validate_file(b"file\xC2\x85name"),
+            Err(SafeNameError::InvalidCodepoint {
+                index: 4,
+                codepoint: 0x0085,
+            })
+        );
+        // U+009F (last C1 control) = \xC2\x9F
+        assert_eq!(
+            validate_file(b"file\xC2\x9Fname"),
+            Err(SafeNameError::InvalidCodepoint {
+                index: 4,
+                codepoint: 0x009F,
+            })
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "block-nontext")]
+    fn test_c1_boundary_allowed() {
+        // U+00A0 (NO-BREAK SPACE, first code point after C1) = \xC2\xA0
+        assert!(validate_file(b"file\xC2\xA0name").is_ok());
+    }
+
+    #[test]
+    #[cfg(feature = "block-nontext")]
+    fn test_noncharacters_blocked() {
+        // U+FDD0 = \xEF\xB7\x90
+        assert_eq!(
+            validate_file(b"file\xEF\xB7\x90name"),
+            Err(SafeNameError::InvalidCodepoint {
+                index: 4,
+                codepoint: 0xFDD0,
+            })
+        );
+        // U+FDEF = \xEF\xB7\xAF
+        assert_eq!(
+            validate_file(b"file\xEF\xB7\xAFname"),
+            Err(SafeNameError::InvalidCodepoint {
+                index: 4,
+                codepoint: 0xFDEF,
+            })
+        );
+        // U+FFFE = \xEF\xBF\xBE
+        assert_eq!(
+            validate_file(b"file\xEF\xBF\xBEname"),
+            Err(SafeNameError::InvalidCodepoint {
+                index: 4,
+                codepoint: 0xFFFE,
+            })
+        );
+        // U+FFFF = \xEF\xBF\xBF
+        assert_eq!(
+            validate_file(b"file\xEF\xBF\xBFname"),
+            Err(SafeNameError::InvalidCodepoint {
+                index: 4,
+                codepoint: 0xFFFF,
+            })
+        );
+        // U+1FFFE = \xF0\x9F\xBF\xBE
+        assert_eq!(
+            validate_file(b"file\xF0\x9F\xBF\xBEname"),
+            Err(SafeNameError::InvalidCodepoint {
+                index: 4,
+                codepoint: 0x1FFFE,
+            })
+        );
+        // U+10FFFF = \xF4\x8F\xBF\xBF
+        assert_eq!(
+            validate_file(b"file\xF4\x8F\xBF\xBFname"),
+            Err(SafeNameError::InvalidCodepoint {
+                index: 4,
+                codepoint: 0x10FFFF,
+            })
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "block-nontext")]
+    fn test_noncharacter_boundaries_allowed() {
+        // U+FDCF (just before noncharacter range) = \xEF\xB7\x8F
+        assert!(validate_file(b"file\xEF\xB7\x8Fname").is_ok());
+        // U+FDF0 (just after noncharacter range) = \xEF\xB7\xB0
+        assert!(validate_file(b"file\xEF\xB7\xB0name").is_ok());
+    }
+
+    #[test]
+    #[cfg(feature = "block-nontext")]
+    fn test_normal_unicode_unaffected_by_nontext() {
+        // Latin with diacritics
+        assert!(is_file_safe("café.txt"));
+        // CJK
+        assert!(is_file_safe("文件.txt"));
+        // Emoji
+        assert!(is_file_safe("hello😀.txt"));
     }
 
     // Property-based tests

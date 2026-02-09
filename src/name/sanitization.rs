@@ -1,5 +1,7 @@
 //! Filename sanitization.
 
+#[cfg(feature = "block-nontext")]
+use crate::codepoint::is_nontext_codepoint;
 use crate::constants::{
     DEFAULT_MAX_FILE_LEN, DOT, DOTDOT, REPLACEMENT_CHAR, REPLACEMENT_UNDERSCORE,
 };
@@ -137,6 +139,16 @@ pub fn sanitize_file_with_options(
         }
     }
 
+    // Replace non-text Unicode code points if required
+    #[cfg(feature = "block-nontext")]
+    {
+        if let Ok(s) = std::str::from_utf8(&result)
+            && s.chars().any(is_nontext_codepoint)
+        {
+            result = replace_nontext_codepoints(&result, options.replacement);
+        }
+    }
+
     // Check length
     if result.len() > options.max_len {
         return Err(SafeNameError::InvalidLength {
@@ -211,6 +223,28 @@ fn replace_invalid_utf8(bytes: &[u8], replacement: &[u8]) -> Vec<u8> {
         }
     }
 
+    result
+}
+
+/// Replaces non-text Unicode code points with the given replacement bytes.
+///
+/// Iterates character-by-character, replacing any code point identified as
+/// non-text (C1 controls, noncharacters) with the replacement sequence.
+#[cfg(feature = "block-nontext")]
+fn replace_nontext_codepoints(bytes: &[u8], replacement: &[u8]) -> Vec<u8> {
+    // Safety: caller verified UTF-8 validity
+    let s =
+        std::str::from_utf8(bytes).expect("replace_nontext_codepoints called with invalid UTF-8");
+    let mut result = Vec::with_capacity(bytes.len());
+    for c in s.chars() {
+        if is_nontext_codepoint(c) {
+            result.extend_from_slice(replacement);
+        } else {
+            let mut buf = [0u8; 4];
+            let encoded = c.encode_utf8(&mut buf);
+            result.extend_from_slice(encoded.as_bytes());
+        }
+    }
     result
 }
 
@@ -420,6 +454,64 @@ mod tests {
         // 0xC1 is also invalid
         let result = sanitize_file(b"file\xC1\x80name").unwrap();
         assert_eq!(result, b"file__name");
+    }
+
+    #[test]
+    #[cfg(feature = "block-nontext")]
+    fn test_sanitize_c1_controls_replaced() {
+        // U+0080 = \xC2\x80
+        let result = sanitize_file(b"file\xC2\x80name").unwrap();
+        assert_eq!(result, b"file_name");
+        // U+0085 (NEL) = \xC2\x85
+        let result = sanitize_file(b"file\xC2\x85name").unwrap();
+        assert_eq!(result, b"file_name");
+        // U+009F = \xC2\x9F
+        let result = sanitize_file(b"file\xC2\x9Fname").unwrap();
+        assert_eq!(result, b"file_name");
+    }
+
+    #[test]
+    #[cfg(feature = "block-nontext")]
+    fn test_sanitize_noncharacters_replaced() {
+        // U+FDD0 = \xEF\xB7\x90
+        let result = sanitize_file(b"file\xEF\xB7\x90name").unwrap();
+        assert_eq!(result, b"file_name");
+        // U+FFFE = \xEF\xBF\xBE
+        let result = sanitize_file(b"file\xEF\xBF\xBEname").unwrap();
+        assert_eq!(result, b"file_name");
+        // U+FFFF = \xEF\xBF\xBF
+        let result = sanitize_file(b"file\xEF\xBF\xBFname").unwrap();
+        assert_eq!(result, b"file_name");
+    }
+
+    #[test]
+    #[cfg(feature = "block-nontext")]
+    fn test_sanitize_valid_unicode_preserved() {
+        // Valid Unicode should not be affected
+        let result = sanitize_file("café.txt".as_bytes()).unwrap();
+        assert_eq!(result, "café.txt".as_bytes());
+        let result = sanitize_file("文件.txt".as_bytes()).unwrap();
+        assert_eq!(result, "文件.txt".as_bytes());
+    }
+
+    #[test]
+    #[cfg(feature = "block-nontext")]
+    fn test_sanitize_nontext_roundtrip() {
+        // Sanitized output must pass validation
+        let test_cases: &[&[u8]] = &[
+            b"file\xC2\x80name",     // C1 control
+            b"file\xEF\xB7\x90name", // U+FDD0
+            b"file\xEF\xBF\xBEname", // U+FFFE
+        ];
+        for &input in test_cases {
+            let sanitized = sanitize_file(input).unwrap();
+            assert!(
+                validate_file(&sanitized).is_ok(),
+                "sanitize_file({:?}) = {:?} failed validation",
+                input,
+                sanitized
+            );
+        }
     }
 
     // Property-based tests

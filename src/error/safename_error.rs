@@ -25,4 +25,13 @@ pub enum SafeNameError {
         /// The invalid byte value
         byte: u8,
     },
+
+    /// Filename contains a blocked Unicode code point
+    #[error("invalid codepoint U+{codepoint:04X} at index {index}")]
+    InvalidCodepoint {
+        /// Byte index in the filename where the code point starts
+        index: usize,
+        /// The blocked Unicode code point
+        codepoint: u32,
+    },
 }
